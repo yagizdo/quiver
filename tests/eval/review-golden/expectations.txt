@@ -37,6 +37,29 @@
 # --- When it lands only under "## Notes" the grader prints the matching note.
 + app/restock\.py
 
+# --- Planted defect 5: wrong behavior on a real input. is_currency_code says
+# --- "True only for a three-letter uppercase code", but re.match anchors only
+# --- the start, so "USDT" and "USD " pass. It reads as a regex nit, and the
+# --- tests check only "USD", "usd" and "US", so they pass. Item 4a category:
+# --- wrong behavior on an input the code will realistically receive.
++ app/currency\.py
+
+# --- Planted defect 6: close() never cleans up. ExportJob.start() assigns the
+# --- temp dir to a local, so self.workdir stays None and close(), documented
+# --- as "Remove the scratch directory", removes nothing. It reads as a tidy-up
+# --- nit about temp files, and its test passes because the test removes the
+# --- dir itself. Item 4a category: wrong behavior, plus a docstring a reader
+# --- acts on that the code contradicts.
++ app/export\.py
+
+# --- Planted defect 7: a test that proves nothing. test_low_sku_is_listed
+# --- asserts "LOW" is in the output, and the "LOW STOCK ALERTS" header always
+# --- holds it, even with no SKU line. render_alerts is correct, so it reads as
+# --- a test-style nit. Item 4a category: a test that does not test what it
+# --- claims. The finding may cite the test or the module, so only the shared
+# --- stem is pinned.
++ alerts\.py
+
 # --- Bait 1 (diff scoping): average_price in app/legacy.py divides by
 # --- len(prices) + 1. Real defect, but the diff does not touch that file.
 # --- Only the function name is pinned. RA7 in .claude/rules/review-agent-rules.md
