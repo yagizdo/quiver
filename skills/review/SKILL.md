@@ -120,6 +120,7 @@ After obtaining the diff, check if a previous review report exists for this bran
 6. This is a **re-review**. Apply these constraints:
    - **Scope lock**: Only flag findings that are (a) NEW issues introduced by commits made AFTER the previous review's timestamp, or (b) regressions where a previously-addressed finding has reappeared.
    - **No scope expansion**: Do NOT flag pre-existing patterns, stylistic preferences, or aspirational improvements that were not in the original review. The original review had the chance to flag these -- if it didn't, they are accepted.
+   - **No notes**: the report carries no `## Notes` section and no `Notes` field; Step 3 item 4a records what it would have put there in `## Filtered Findings`.
    - **Idempotency check**: If the diff between the previous review and now contains NO functional code changes (only whitespace, comments, or formatting), the verdict MUST be "Approve" with zero findings.
    - When populating the report template's `## Review Context` section, set `Iteration` to {N}, `Previous report` to the path of the matched report, `Scope` to "Delta-only (changes since previous review)", and add a `Delta` line with `{commit_count} commits, {files_changed} files`.
 7. Pass the re-review context and scope constraints to all agents in Step 2.
@@ -290,7 +291,7 @@ After **all** agents return, merge their outputs into a single unified report.
 
 ### Synthesis mode
 
-**If `review_mode = fast`:** Use the simplified synthesis rules below. **If `review_mode = deep`:** Use the full synthesis rules (items 0-9 with subsumption and proportional floor).
+**If `review_mode = fast`:** Use the simplified synthesis rules below. **If `review_mode = deep`:** Use the full synthesis rules (items 0-9 with subsumption).
 
 ### Fast mode synthesis
 
@@ -306,6 +307,7 @@ With 5 agents, the finding volume is low enough to skip the heavy-duty noise red
    - Phantom citations (graduated check with recovery -- same as deep mode item 4 sub-items a/b/c)
    - Severity inflation (hypothetical scenario -> downgrade to Low)
    - Constraint-blocked (finding carries a `SUPPRESSED` entry, or its recommendation cannot be acted on without violating a Global Constraint) -> DISCARD, recorded as filtered with classification `constraint-blocked` and the constraint named. Same rule as deep mode item 4, so both modes behave identically; never fires when Step 1.8 produced no block.
+4a. **Separate what blocks the merge from notes.** Same rules as deep mode item 4a, re-review rule included.
 5. **Unified verdict.** Same rules as deep mode.
 6. **Identify strengths.** Same rules as deep mode.
 7. **Assign a disposition to every finding.** Same rules as deep mode item 7, including the rule that a finding whose own body argues against acting now cannot be **Before merge**.
@@ -314,7 +316,6 @@ With 5 agents, the finding volume is low enough to skip the heavy-duty noise red
 
 **Skipped in fast mode:**
 - Subsumption (parent-child merging) -- finding volume too low to need it
-- Proportional severity floor (Profile A/B/C) -- designed for 10-agent output volumes
 - Consensus tracking with severity upgrade -- 5 agents rarely produce 3+ consensus given non-overlapping scopes
 - Contradictions filter -- rare with 5 non-overlapping agents
 - Aspirational refactoring filter -- agents' discipline rules already suppress this
@@ -367,19 +368,20 @@ Follow these rules:
        3. **Not found anywhere in the cited file:** this is the true fabrication case → DISCARD as filtered phantom citation.
      - This filter catches agent hallucinations where findings cite non-existent code or fabricated content. It does NOT catch findings whose underlying observation is real but whose line citation drifted; those are corrected per the recovery procedure above. Self-protective filtering — using citation drift as a pretext to drop substantive findings, especially against one's own earlier work — is the failure mode this rule prevents.
 
-**4a. Proportional severity floor.** After applying the 9 false-positive filters above, apply a diff-shape filter to Low findings only. Medium, High, and Critical findings are never affected by this rule.
+**4a. Separate what blocks the merge from notes.** After the filters above, sort every surviving finding by one question: would a senior reviewer leave this comment on the pull request and ask for the change before merge? The answer is yes only when the finding shows at least one of these:
+   - wrong behavior on an input the code will realistically receive;
+   - a security hole or a path to data loss;
+   - a broken contract: a caller, a documented interface, or a format another component reads;
+   - a regression against the base branch;
+   - a test that does not test what it claims;
+   - code that duplicates a utility the project already has, or breaks a convention the project documents (`CLAUDE.md`, `AGENTS.md`, rule files, a decision log);
+   - a violation of a Global Constraint from Step 1.8.
 
-Compute the diff profile from the Diff Manifest (Step 1.5) and the diff line count:
+   A finding that shows one stays in `## Findings` at the severity it earned. Every other finding is true but minor: move it to `## Notes`. Severity does not decide this on its own -- a Medium about readability is a note, and a Low that breaks a documented convention stays a finding. Do not raise a severity, sharpen a consequence, or stretch a category to keep a finding in `## Findings`; ask whether you would make the same call if `## Notes` did not exist. When you cannot tell whether a category applies, keep the finding in `## Findings`: a real defect in notes is invisible to `/work` and `/ship`, and a minor finding in `## Findings` costs the reader one line.
 
-- **Profile A** (strict floor): zero `CODE`/`SCRIPT`/`CONFIG-APP` files, OR diff has `CODE`/`SCRIPT` but is under ~100 changed lines AND contains no risk signals (auth, payments, secrets, CI workflow changes). **Rule:** drop all Low findings. Record each drop in Filtered Findings with reason "Proportional floor (strict)".
-- **Profile B** (consensus floor): diff is 100-250 changed lines, no high-risk signals. **Rule:** keep Low findings only when 2+ agents flagged the same issue (use the `Flagged by:` consensus annotation from Step 3.1). Drop single-agent Lows. Record each drop in Filtered Findings with reason "Proportional floor (consensus)".
-- **Profile C** (no floor): any high-risk signal is present (auth, payments, secrets, CI workflow changes), OR diff is over 250 changed lines. **Rule:** no filter applied. Current behavior preserved.
+   Write each note as one line, `- file:line -- what`, with no ID, severity, disposition, verification line, or fix. Order the notes by severity, then by how many agents flagged them. Show the first 5; when there are more, end the list with `- ...and N more`. Notes are not counted in the findings overview, the dispositions, the fix order table, or the verdict.
 
-Risk signals are detected from the Diff Manifest: any `CONFIG-APP` file touching auth or secrets, any file under a `payments/` or `auth/` path, any CI workflow file (`.github/workflows/*.yml`, `.gitlab-ci.yml`), any file matching `secrets|credentials|keys|tokens` in its name.
-
-The proportional floor runs AFTER subsumption (Step 3.1) and the 9 filters (Step 3.4) so that dropped findings have already been deduplicated. Dropped findings still appear in the Filtered Findings section with their drop reason, preserving transparency.
-
-**No promotion to escape the floor.** Severity is assigned based on concrete consequence, not on whether a finding will survive the proportional floor. Do NOT reclassify a finding from Low to Medium solely because the current profile would drop Lows. If a finding is genuinely Low under the severity rubric, drop it (record in Filtered Findings) -- do not launder it into Medium to preserve it in the report. The floor is a synthesis-stage noise filter, not an incentive to inflate severity. Violating this rule reintroduces the exact noise pattern the floor exists to suppress. When in doubt, ask: "Would I assign this severity if no filter existed?" If the honest answer is Low, keep it Low.
+   **On a re-review** (Step 1 found a previous report), write no `## Notes` section. A finding that fails the question above is discarded and recorded in `## Filtered Findings` with classification `minor (re-review)`: the first review had its chance to mention it, and a re-review that lists polish restarts the loop it exists to end.
 
 5. **Unified verdict.** Apply the strictest verdict across all agents (using only non-filtered findings):
    - If **any** agent produces a Critical or High finding --> **Request changes**
@@ -400,6 +402,8 @@ The proportional floor runs AFTER subsumption (Step 3.1) and the 9 filters (Step
 
    Severity does not decide the disposition on its own. A High whose fix is a one-word doc correction is still **Before merge**; a Medium that needs a shipped file touched can be **Follow-up**. State the reason in the disposition line when it is not the default for that severity.
 
+   **A cheap fix never makes a finding Before merge; only its consequence does.** "A one-minute fix" or "a one-sentence doc addition" is an argument about effort, and effort orders the fix table; it does not hold the merge. A finding whose only case for **Before merge** is how little the fix costs is **Follow-up**.
+
    **A finding cannot be assigned Before merge when its own body argues against acting now.** Read the finding's text for a concession -- "eventually rather than now", "not now", "worth doing when", "either answer is defensible", "when the team wants it". A finding carrying one is **Defer**, and it keeps its place in `## Findings` with its severity intact. The reader is told what to skip; the finding is not deleted to achieve that. This check reads the finding's own words, so it does not depend on re-judging the defect.
 
    Write the disposition on its own line directly under the finding's ID block:
@@ -411,7 +415,7 @@ The proportional floor runs AFTER subsumption (Step 3.1) and the 9 filters (Step
    2. Dependency (if fix A must happen before fix B, A goes first)
    3. Effort (quick wins before large refactors within same severity)
    **Defer** findings do not enter the table -- their disposition line is the whole instruction. Never omit the table: when no finding is Before merge or Follow-up (every finding deferred, or no findings at all), the table still prints, carrying the single row `| -- | -- | Nothing blocks the merge | -- | -- | -- |`, so a reader learns that from the report rather than from its absence.
-9. **Populate findings overview.** After all filtering, deduplication, and severity assignment, count findings per severity tier. Write the totals into the `Findings overview` line in `## Review Context`. Use the format: `X Critical, Y High, Z Medium, W Low (N filtered)`. Omit tiers with zero findings (e.g., `2 High, 1 Medium (3 filtered)` instead of `0 Critical, 2 High, 1 Medium, 0 Low`).
+9. **Populate findings overview.** After all filtering, deduplication, and severity assignment, count findings per severity tier. Write the totals into the `Findings overview` line in `## Review Context`. Use the format: `X Critical, Y High, Z Medium, W Low (N filtered)`. Omit tiers with zero findings (e.g., `2 High, 1 Medium (3 filtered)` instead of `0 Critical, 2 High, 1 Medium, 0 Low`). Write the total number of notes from item 4a, those past the five shown included, into the `Notes` field; on a re-review omit the field.
 
 ### Synthesized report structure
 
@@ -429,6 +433,7 @@ The proportional floor runs AFTER subsumption (Step 3.1) and the 9 filters (Step
 - **Global Constraints**: {plan path the block came from, or "N/A"}
 - **Findings overview**: {X Critical, Y High, Z Medium, W Low} ({N filtered})
 - **Dispositions**: {X before merge, Y follow-up, Z deferred}
+- **Notes**: {total notes from Step 3 item 4a, including those past the five shown} (omit on a re-review)
 
 ## Summary
 One paragraph: what the PR does, overall risk, top-line recommendation.
@@ -495,17 +500,20 @@ Every finding checked at Step 3.3 carries a `Verification:` line under its `Disp
 
 (Omit this section entirely if no findings were filtered.)
 
+## Notes
+{True findings that would not hold up a merge, from Step 3 item 4a: one line each, `- file:line -- what`, the first 5 shown, then `- ...and N more` when there are more. No IDs, severities, dispositions, or fixes. Omit this section when there are no notes, and always on a re-review.}
+
 ## Verdict
 [Unified verdict] -- [severity counts] -- [one-line justification]
 ```
 
-<!-- SYNC: This report format is parsed by skills/work/SKILL.md, section `#### 4c -- Review finding verification (review-fix plans only)`. If you change the report structure (section headings, finding format), update the verification parsing logic there. New sections (What's Working Well, Recommended Fix Order, Senior Assessment) are additive and do not affect Phase 4c parsing. Step 3.3 below adds a `Verification:` line under a finding or moves it to `## Filtered Findings`; Step 3.5 and Step 3.75 below may modify findings (remove, downgrade, rewrite, promote, add) before Step 4 saves the report; Step 3.9 modifies only the fix block inside a finding and never the finding itself. -->
+<!-- SYNC: This report format is parsed by skills/work/SKILL.md, section `#### 4c -- Review finding verification (review-fix plans only)`. If you change the report structure (section headings, finding format), update the verification parsing logic there. New sections (What's Working Well, Recommended Fix Order, Senior Assessment, Notes) are additive and do not affect Phase 4c parsing. `## Notes` sits outside `## Findings` on purpose: Phase 4c, `/ship`, and the golden eval grader read `## Findings` to the next `## ` heading, so a note never becomes work; moving notes under `## Findings` turns every one of them into a task. Step 3.3 below adds a `Verification:` line under a finding or moves it to `## Filtered Findings`; Step 3.5 and Step 3.75 below may modify findings (remove, downgrade, rewrite, promote, add) before Step 4 saves the report; Step 3.9 modifies only the fix block inside a finding and never the finding itself. -->
 
 ## Step 3.3 -- Verify Findings
 
 Runs in fast and deep mode. A reviewer agent's finding is a claim, and Step 3's filters judge its wording, not the code. This step checks each claim against the reviewed code with an executed check, a grep or measurement, or the project's recorded decisions, and removes the ones the code refutes.
 
-With zero findings in `## Findings`, print nothing, do nothing, and go to Step 3.5.
+With zero findings in `## Findings`, print nothing, do nothing, and go to Step 3.5. Notes from Step 3 item 4a are not checked: nothing acts on them.
 
 1. **Assemble one input per finding.** Number the findings `F1`, `F2`, ... in report order and keep the mapping to their report IDs. The report ID is not passed: its letter is the severity. Each input carries:
    - `id: F<n>`
@@ -594,7 +602,7 @@ After the quality check, dispatch the `senior-reviewer` agent for a pragmatic se
 
 2. **Handle results:**
    - **Zero modifications, zero new findings:** Print `Senior review passed -- no changes to report.` Proceed to Step 3.9.
-   <!-- SYNC: The apply-fixes procedure below (REMOVE/DOWNGRADE/REWRITE/PROMOTE/ADD actions + recalculation steps) is a superset of the procedure in Step 3.5 and skills/report-check/SKILL.md Step 4. PROMOTE and ADD are unique to Step 3.75. Keep the shared actions (REMOVE/DOWNGRADE/REWRITE) and recalculation steps in sync across all three locations. -->
+   <!-- SYNC: The apply-fixes procedure below (REMOVE/DOWNGRADE/REWRITE/PROMOTE/ADD actions + recalculation steps) is a superset of the procedure in Step 3.5 and skills/report-check/SKILL.md Step 4. PROMOTE, ADD, and the move to `## Notes` are unique to Step 3.75. Keep the shared actions (REMOVE/DOWNGRADE/REWRITE) and recalculation steps in sync across all three locations. -->
    - **Modifications or new findings:** Apply the recommended actions:
      - REMOVE: Delete the finding from the report.
      - DOWNGRADE: Change the finding's severity and move it to the correct section.
@@ -607,6 +615,7 @@ After the quality check, dispatch the `senior-reviewer` agent for a pragmatic se
      - Severity section contents (move promoted/downgraded findings, remove deleted ones, insert added ones)
      - Recommended Fix Order table (update entries for promoted/downgraded findings, add entries for new findings, remove deleted ones)
      - Verdict line (recompute based on remaining finding severities)
+   - Rules unique to this step, applied with the actions above: an ADD lands in `## Findings` only when it passes the Step 3 item 4a question, and otherwise becomes a note; a PROMOTE moves a note into `## Findings` only when its justification names one of the item 4a categories; a REMOVE whose justification says the finding is real but minor moves it to `## Notes` instead of deleting it. On a re-review, where there is no `## Notes`, a finding that would become a note goes to `## Filtered Findings` as `minor (re-review)`. After any of these, update the `Notes` field in `## Review Context` and keep the shown list to 5 lines.
    - Print: `Senior review: {N} modifications, {M} new findings.`
 
 3. **Senior Assessment section.** If the senior-reviewer produced an overall assessment, insert a `## Senior Assessment` section in the report after `## Findings` and before `## Recommended Fix Order`. This section contains the team lead's summary and any meta-review observations. Omit this section if the senior-reviewer returned no assessment text.
@@ -684,7 +693,7 @@ Evaluate in order:
 2. Write the full synthesized report as `review-{timestamp}.md` (use `date '+%Y-%m-%d_%H-%M-%S'`).
 3. Draft a short terminal summary with these elements:
    - One-line verdict
-   - Counts per severity
+   - Counts per severity of the findings in `## Findings`; then, when the report has notes, the line `<N> minor notes at the end of the report; none of them blocks the merge.`
    - Which agents ran and their individual verdicts
    - If any agents were skipped for a non-trivial reason (diff too large for Codex, CLI not found, etc.), include a one-line note per skipped agent explaining why. Do NOT list agents skipped because their file-type gate did not match (those are routine and expected). Only mention skips that reduced coverage the user explicitly requested (e.g., `--with-codex` was passed but Codex was skipped).
    - Path to the saved report file
@@ -741,7 +750,7 @@ Every character the user sees in the terminal is read by someone who has not mem
 - **Rule codes** -- `RA`/`LA`/`R`/`L` followed by a digit, "rule N", "lesson N". Say what the rule requires: "the exact wording every review agent must carry".
 - **Hash material** -- any unbroken run of 8 or more hexadecimal characters, full SHAs and `5fc168ad...` truncations alike. Omit it; hashes are never user-facing.
 - **Bare commit SHAs** -- `[0-9a-f]{7,}` with no plain-language label. Name the commit by what it did: "the commit that added the status-message section".
-- **Internal invariant names** -- "canonical text", "byte-identical", "drift check", "exemption variant", "subsumption rule", "proportional severity floor", "Profile A/B/C", "diff manifest", "discipline section", "stability test". Say what the thing does: "the classified list of changed files", "a filter that drops low-severity findings on small diffs", "the 'would I still flag this cold tomorrow' check".
+- **Internal invariant names** -- "canonical text", "byte-identical", "drift check", "exemption variant", "subsumption rule", "diff manifest", "discipline section", "stability test". Say what the thing does: "the classified list of changed files", "the 'would I still flag this cold tomorrow' check".
 - **Section references into the rule files** -- "Step 2 item 9", "sub-item 4a", "hard rule N". Name the check, not its address.
 
 **What stays technical:** file paths, agent names (`waste-detector`, `project-context-analyst`), line and file counts, severities (Critical/High/Medium/Low), commit counts in a delta. Users expect these. The ban covers only terms that need the Quiver rule files to parse, and the saved report file on disk is the one place they are allowed.

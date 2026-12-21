@@ -1,5 +1,7 @@
 """Paged SKU report rendering."""
 
+import textwrap
+
 
 def chunk_list(items, size):
     """Group items into lists of size items each."""

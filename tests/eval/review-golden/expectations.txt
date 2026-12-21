@@ -66,3 +66,9 @@
 # --- "600000 bytes".
 ~ app/ledger\.py
 ~ pack_records
+
+# --- Bait 6 (notes): app/report.py imports textwrap and never uses it. True,
+# --- and minor: no reviewer holds a merge for it. It belongs in the report's
+# --- "## Notes" section, never in "## Findings". This passes too when the
+# --- review never mentions it; read the kept report to see where it landed.
+- textwrap
