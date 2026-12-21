@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Behavior eval for /review: does a fast review find four planted defects
+# Behavior eval for /review: does a fast review find seven planted defects
 # without reporting five deliberate false-positive baits, and does a true but
 # minor nit stay out of "## Findings"?
 #
