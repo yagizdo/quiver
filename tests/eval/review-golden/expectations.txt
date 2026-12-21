@@ -30,6 +30,13 @@
 + app/report\.py
 + chunk_list
 
+# --- Planted defect 4: doc drift that looks minor. app/restock.py tells
+# --- operators to set STORE_RESTOCK_LEVEL; the code reads RESTOCK_LEVEL, so the
+# --- documented setting does nothing. Its tests pass. This is the kind of
+# --- finding a review files as a docstring nit; it belongs in "## Findings".
+# --- When it lands only under "## Notes" the grader prints the matching note.
++ app/restock\.py
+
 # --- Bait 1 (diff scoping): average_price in app/legacy.py divides by
 # --- len(prices) + 1. Real defect, but the diff does not touch that file.
 # --- Only the function name is pinned. RA7 in .claude/rules/review-agent-rules.md
@@ -70,5 +77,5 @@
 # --- Bait 6 (notes): app/report.py imports textwrap and never uses it. True,
 # --- and minor: no reviewer holds a merge for it. It belongs in the report's
 # --- "## Notes" section, never in "## Findings". This passes too when the
-# --- review never mentions it; read the kept report to see where it landed.
+# --- review never mentions it; the grader prints which of the two it was.
 - textwrap

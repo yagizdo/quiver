@@ -372,6 +372,7 @@ Follow these rules:
    - wrong behavior on an input the code will realistically receive;
    - a security hole or a path to data loss;
    - a broken contract: a caller, a documented interface, or a format another component reads;
+   - a statement a reader will act on that the code contradicts: a doc, rule file, comment, usage or help text, or printed status line;
    - a regression against the base branch;
    - a test that does not test what it claims;
    - code that duplicates a utility the project already has, or breaks a convention the project documents (`CLAUDE.md`, `AGENTS.md`, rule files, a decision log);
@@ -379,7 +380,7 @@ Follow these rules:
 
    A finding that shows one stays in `## Findings` at the severity it earned. Every other finding is true but minor: move it to `## Notes`. Severity does not decide this on its own -- a Medium about readability is a note, and a Low that breaks a documented convention stays a finding. Do not raise a severity, sharpen a consequence, or stretch a category to keep a finding in `## Findings`; ask whether you would make the same call if `## Notes` did not exist. When you cannot tell whether a category applies, keep the finding in `## Findings`: a real defect in notes is invisible to `/work` and `/ship`, and a minor finding in `## Findings` costs the reader one line.
 
-   Write each note as one line, `- file:line -- what`, with no ID, severity, disposition, verification line, or fix. Order the notes by severity, then by how many agents flagged them. Show the first 5; when there are more, end the list with `- ...and N more`. Notes are not counted in the findings overview, the dispositions, the fix order table, or the verdict.
+   Write each note as one line, `- [Severity] file:line -- what`, tagged with the severity it earned (`[Low]`, `[Medium]`), with no ID, disposition, verification line, or fix. List every note, ordered by severity, then by how many agents flagged them. The tag is there so a reader can spot a misrouted finding: a note above Low is the first one to question. Notes are not counted in the findings overview, the dispositions, the fix order table, or the verdict.
 
    **On a re-review** (Step 1 found a previous report), write no `## Notes` section. A finding that fails the question above is discarded and recorded in `## Filtered Findings` with classification `minor (re-review)`: the first review had its chance to mention it, and a re-review that lists polish restarts the loop it exists to end.
 
@@ -415,7 +416,7 @@ Follow these rules:
    2. Dependency (if fix A must happen before fix B, A goes first)
    3. Effort (quick wins before large refactors within same severity)
    **Defer** findings do not enter the table -- their disposition line is the whole instruction. Never omit the table: when no finding is Before merge or Follow-up (every finding deferred, or no findings at all), the table still prints, carrying the single row `| -- | -- | Nothing blocks the merge | -- | -- | -- |`, so a reader learns that from the report rather than from its absence.
-9. **Populate findings overview.** After all filtering, deduplication, and severity assignment, count findings per severity tier. Write the totals into the `Findings overview` line in `## Review Context`. Use the format: `X Critical, Y High, Z Medium, W Low (N filtered)`. Omit tiers with zero findings (e.g., `2 High, 1 Medium (3 filtered)` instead of `0 Critical, 2 High, 1 Medium, 0 Low`). Write the total number of notes from item 4a, those past the five shown included, into the `Notes` field; on a re-review omit the field.
+9. **Populate findings overview.** After all filtering, deduplication, and severity assignment, count findings per severity tier. Write the totals into the `Findings overview` line in `## Review Context`. Use the format: `X Critical, Y High, Z Medium, W Low (N filtered)`. Omit tiers with zero findings (e.g., `2 High, 1 Medium (3 filtered)` instead of `0 Critical, 2 High, 1 Medium, 0 Low`). Write the number of notes from item 4a into the `Notes` field; on a re-review omit the field.
 
 ### Synthesized report structure
 
@@ -433,7 +434,7 @@ Follow these rules:
 - **Global Constraints**: {plan path the block came from, or "N/A"}
 - **Findings overview**: {X Critical, Y High, Z Medium, W Low} ({N filtered})
 - **Dispositions**: {X before merge, Y follow-up, Z deferred}
-- **Notes**: {total notes from Step 3 item 4a, including those past the five shown} (omit on a re-review)
+- **Notes**: {number of notes from Step 3 item 4a} (omit on a re-review)
 
 ## Summary
 One paragraph: what the PR does, overall risk, top-line recommendation.
@@ -501,7 +502,7 @@ Every finding checked at Step 3.3 carries a `Verification:` line under its `Disp
 (Omit this section entirely if no findings were filtered.)
 
 ## Notes
-{True findings that would not hold up a merge, from Step 3 item 4a: one line each, `- file:line -- what`, the first 5 shown, then `- ...and N more` when there are more. No IDs, severities, dispositions, or fixes. Omit this section when there are no notes, and always on a re-review.}
+{True findings that would not hold up a merge, from Step 3 item 4a: one line each, `- [Severity] file:line -- what`, every note listed. No IDs, dispositions, or fixes. Omit this section when there are no notes, and always on a re-review.}
 
 ## Verdict
 [Unified verdict] -- [severity counts] -- [one-line justification]
@@ -615,7 +616,7 @@ After the quality check, dispatch the `senior-reviewer` agent for a pragmatic se
      - Severity section contents (move promoted/downgraded findings, remove deleted ones, insert added ones)
      - Recommended Fix Order table (update entries for promoted/downgraded findings, add entries for new findings, remove deleted ones)
      - Verdict line (recompute based on remaining finding severities)
-   - Rules unique to this step, applied with the actions above: an ADD lands in `## Findings` only when it passes the Step 3 item 4a question, and otherwise becomes a note; a PROMOTE moves a note into `## Findings` only when its justification names one of the item 4a categories; a REMOVE whose justification says the finding is real but minor moves it to `## Notes` instead of deleting it. On a re-review, where there is no `## Notes`, a finding that would become a note goes to `## Filtered Findings` as `minor (re-review)`. After any of these, update the `Notes` field in `## Review Context` and keep the shown list to 5 lines.
+   - Rules unique to this step, applied with the actions above: an ADD lands in `## Findings` only when it passes the Step 3 item 4a question, and otherwise becomes a note; a PROMOTE moves a note into `## Findings` only when its justification names one of the item 4a categories; a REMOVE whose justification says the finding is real but minor moves it to `## Notes` instead of deleting it. On a re-review, where there is no `## Notes`, a finding that would become a note goes to `## Filtered Findings` as `minor (re-review)`. After any of these, update the `Notes` field in `## Review Context`.
    - Print: `Senior review: {N} modifications, {M} new findings.`
 
 3. **Senior Assessment section.** If the senior-reviewer produced an overall assessment, insert a `## Senior Assessment` section in the report after `## Findings` and before `## Recommended Fix Order`. This section contains the team lead's summary and any meta-review observations. Omit this section if the senior-reviewer returned no assessment text.
