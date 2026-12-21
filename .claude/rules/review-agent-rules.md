@@ -97,7 +97,7 @@ The review orchestrator (`skills/review/SKILL.md` Step 2 item 9) injects a gener
 *Prevention:* When drafting a new discipline rule, re-read `skills/review/SKILL.md` Step 1 (Re-review detection) and Step 2 (per-agent context item 9) and verify the new rule does not contradict either. If a contradiction exists, the orchestrator-level clause wins; revise the agent rule.
 
 **LA3. The synthesis stage filters hedged findings a second time.**
-Even if an agent emits a hedged finding that violates its discipline, `skills/review/SKILL.md` Step 3 sub-item 4a (Proportional severity floor) and the existing 8 false-positive filters catch it at synthesis. This is a backstop, not a primary defense. Agent-level bans are the primary defense because they prevent the finding from existing in the first place; synthesis filters are the secondary net.
+Even if an agent emits a hedged finding that violates its discipline, the false-positive filters in `skills/review/SKILL.md` Step 3 catch it at synthesis. This is a backstop, not a primary defense. Agent-level bans are the primary defense because they prevent the finding from existing in the first place; synthesis filters are the secondary net.
 *Prevention:* Do not rely on synthesis filters to compensate for a weak agent-level discipline. If an agent produces noisy findings, fix the discipline rules in the agent file first.
 
 **LA4. Research-agent exemptions depend on output shape, not identity.**

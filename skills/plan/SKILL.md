@@ -71,7 +71,7 @@ Buttons: `["Skip plan -- implement directly", "Create a plan anyway"]`
 
 5. **Detect review-fix context.** Check if the task references a review report:
    - If `$ARGUMENTS` contains a path matching `.claude/reports/review-*.md` or `review-*_*-*-*.md`, this is a **review-fix plan**.
-   - If a review report path is detected, read it and extract the findings.
+   - If a review report path is detected, read it and extract the findings under its `## Findings` section. Its `## Notes` and `## Filtered Findings` sections are not findings to plan for.
    - Check `.claude/plans/` for existing plans with the same `review_source` frontmatter. Count them to determine the `review_iteration` number (first fix plan = 1, second = 2).
    - If `review_iteration` would be 3 or higher, warn the user:
      > This would be iteration {N} of the review-fix cycle. The maximum is 2 iterations. Consider addressing remaining findings manually or accepting them as-is.

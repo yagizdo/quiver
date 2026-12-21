@@ -62,15 +62,15 @@ echo '{"type":"result","result":"original evidence","total_cost_usd":0}'
                 out = run.stdout + run.stderr
                 if mode == "refuted":
                     self.assertEqual(run.returncode, 0, out)
-                    self.assertIn("Score: 15 passed, 0 failed", run.stdout)
+                    self.assertIn("Score: 16 passed, 0 failed", run.stdout)
                     self.assertEqual(run.stdout.count("not reported; refuted by verification"), 3, out)
                 elif mode == "absent":
                     self.assertEqual(run.returncode, 0, out)
-                    self.assertIn("Score: 15 passed, 0 failed", run.stdout)
+                    self.assertIn("Score: 16 passed, 0 failed", run.stdout)
                     self.assertEqual(run.stdout.count("not reported; no refuted-by-verification line"), 3, out)
                 elif mode == "reported":
                     self.assertEqual(run.returncode, 1, out)
-                    self.assertIn("Score: 14 passed, 1 failed", run.stdout)
+                    self.assertIn("Score: 15 passed, 1 failed", run.stdout)
                     self.assertRegex(run.stdout, r"FAIL\s+~ README\s+false positive: ")
                 else:
                     self.assertEqual(run.returncode, 1, out)

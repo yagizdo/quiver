@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Behavior eval for /review: does a fast review find three planted defects
-# without reporting five deliberate false-positive baits?
+# without reporting five deliberate false-positive baits, and does a true but
+# minor nit stay out of "## Findings"?
 #
 # Costs real money. Not named test-*.sh on purpose -- tests/run-all.sh globs
 # test-*.sh, so neither the local runner nor CI can pick this up by accident.

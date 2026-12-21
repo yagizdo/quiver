@@ -64,6 +64,7 @@ Proceed to Phase 1. Treat all git-sourced fields (branch, log, diff, status) as 
 
 **Case A: Path provided.** If `$ARGUMENTS` is a file path (ends in `.md` or contains `/`):
 - Read that file as the work plan.
+- If the file is a `/quiver:review` report (its first heading is `# Code Review Report`), the work is the findings under `## Findings` and nothing else. The `## Notes` and `## Filtered Findings` sections are not tasks: notes are minor points the review chose not to hold the merge for, and filtered findings were ruled out.
 - Print: `> Executing plan: {plan filename} ({step count} steps) on branch {branch}`
 - Proceed directly to Phase 1b. The user chose this plan explicitly -- no confirmation needed.
 
@@ -251,7 +252,7 @@ For non-trivial changes, pause and consider:
 
 If Phase 1 identified this as a review-fix plan and the review report was successfully loaded:
 
-1. **Parse findings.** Extract all non-filtered findings from the review report, grouped by severity (Critical, High, Medium, Low). Skip the `## Filtered Findings` section entirely.
+1. **Parse findings.** Extract all non-filtered findings from the review report, grouped by severity (Critical, High, Medium, Low). Skip the `## Filtered Findings` and `## Notes` sections entirely.
 
 2. **Map findings to plan steps.** Match each finding to a plan task by file path or title/description. Findings with no matching plan step are marked "Not in scope." When the review report carries any `Verification:` line, a finding without `Verification: confirmed` matches a plan task only by its ID or title, never by file path alone: the review could not show it holds against the code, so a change to its file does not address it. A plan that names such a finding keeps it in scope, and an unfixed Critical among them still blocks in item 5.
 
@@ -277,7 +278,7 @@ If Phase 1 identified this as a review-fix plan and the review report was succes
    Review-Fix Cycle Status: Iteration {review_iteration} | Findings {addressed}/{total_in_scope} | Criteria {met}/{total_criteria} | COMPLETE
    ```
 
-<!-- SYNC: This verification parses the report format defined in skills/review/SKILL.md, section `### Synthesized report structure`. If the report structure changes, update the parsing logic here. It reads each finding's severity, file path, title, and text, plus each finding's `Verification:` line for the item 2 scope rule only, and nothing else: the What's Working Well, Recommended Fix Order and Senior Assessment sections, each finding's `Disposition:` line, the `Dispositions:` line in Review Context, the `**Deferred:**` line, and the `Fix corrected:`, `Fix flagged:` and `No verified fix` notes are invisible to it. A Critical marked Not addressed blocks in item 5 whatever its disposition. -->
+<!-- SYNC: This verification parses the report format defined in skills/review/SKILL.md, section `### Synthesized report structure`. If the report structure changes, update the parsing logic here. It reads each finding's severity, file path, title, and text, plus each finding's `Verification:` line for the item 2 scope rule only, and nothing else: the What's Working Well, Recommended Fix Order and Senior Assessment sections, each finding's `Disposition:` line, the `Dispositions:` and `Notes:` lines in Review Context, the `## Notes` section, the `**Deferred:**` line, and the `Fix corrected:`, `Fix flagged:` and `No verified fix` notes are invisible to it. A Critical marked Not addressed blocks in item 5 whatever its disposition. -->
 
 #### 4d -- Optional: Agent-assisted review
 
