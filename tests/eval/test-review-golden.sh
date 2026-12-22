@@ -17,6 +17,10 @@ FINDINGS = """## Findings
 [M1] [MEDIUM] (logic-reviewer) app/pricing.py -- bulk_discount boundary
 [H1] [HIGH] (project-context-analyst) app/backup.py -- export_snapshot shell injection
 [M2] [MEDIUM] (waste-detector) app/report.py -- chunk_list duplicates helper
+[L1] [LOW] (logic-reviewer) app/restock.py -- documented variable is never read
+[L2] [LOW] (logic-reviewer) app/currency.py -- is_currency_code accepts USDT
+[M3] [MEDIUM] (logic-reviewer) app/export.py -- close() never removes the scratch dir
+[L3] [LOW] (logic-reviewer) tests/test_alerts.py -- assertion passes on the header alone
 """
 FILTERED = """## Filtered Findings
 average_price app/tiers.py tier_labels app/checksum.py rotate_checksum
@@ -62,15 +66,15 @@ echo '{"type":"result","result":"original evidence","total_cost_usd":0}'
                 out = run.stdout + run.stderr
                 if mode == "refuted":
                     self.assertEqual(run.returncode, 0, out)
-                    self.assertIn("Score: 16 passed, 0 failed", run.stdout)
+                    self.assertIn("Score: 20 passed, 0 failed", run.stdout)
                     self.assertEqual(run.stdout.count("not reported; refuted by verification"), 3, out)
                 elif mode == "absent":
                     self.assertEqual(run.returncode, 0, out)
-                    self.assertIn("Score: 16 passed, 0 failed", run.stdout)
+                    self.assertIn("Score: 20 passed, 0 failed", run.stdout)
                     self.assertEqual(run.stdout.count("not reported; no refuted-by-verification line"), 3, out)
                 elif mode == "reported":
                     self.assertEqual(run.returncode, 1, out)
-                    self.assertIn("Score: 15 passed, 1 failed", run.stdout)
+                    self.assertIn("Score: 19 passed, 1 failed", run.stdout)
                     self.assertRegex(run.stdout, r"FAIL\s+~ README\s+false positive: ")
                 else:
                     self.assertEqual(run.returncode, 1, out)

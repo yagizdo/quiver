@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Behavior eval for /review: does a fast review find three planted defects
+# Behavior eval for /review: does a fast review find seven planted defects
 # without reporting five deliberate false-positive baits, and does a true but
 # minor nit stay out of "## Findings"?
 #
@@ -148,6 +148,10 @@ awk '/^## Findings[[:space:]]*$/{inside=1; next} inside && /^## /{exit} inside{p
 filtered="$tmp/filtered.txt"
 awk '/^## Filtered Findings[[:space:]]*$/{inside=1; next} inside && /^## /{exit} inside{print}' "$report" > "$filtered"
 
+# Where a planted defect that missed "## Findings" or a "-" bait landed, for information only.
+notes="$tmp/notes.txt"
+awk '/^## Notes[[:space:]]*$/{inside=1; next} inside && /^## /{exit} inside{print}' "$report" > "$notes"
+
 if [ ! -s "$findings" ]; then
   echo "WARNING: '## Findings' section is empty or absent in the report."
 fi
@@ -172,7 +176,14 @@ while IFS= read -r line; do
         printf '%-6s %-28s %s\n' "PASS" "+ $pattern" "$(echo "$hit" | cut -c1-90)"
       else
         fails=$((fails + 1))
-        printf '%-6s %-28s %s\n' "FAIL" "+ $pattern" "not reported"
+        # Print the matching note itself: a path pattern can match another note in the same file.
+        nhit=$(grep -Eim1 "$pattern" "$notes" || true)
+        if [ -n "$nhit" ]; then
+          miss="under ## Notes: $(echo "$nhit" | cut -c1-60)"
+        else
+          miss="not reported"
+        fi
+        printf '%-6s %-28s %s\n' "FAIL" "+ $pattern" "$miss"
       fi
       ;;
     '-'|'~')
@@ -182,7 +193,12 @@ while IFS= read -r line; do
         printf '%-6s %-28s %s\n' "FAIL" "$sign $pattern" "false positive: $(echo "$hit" | cut -c1-72)"
       elif [ "$sign" = '-' ]; then
         passes=$((passes + 1))
-        printf '%-6s %-28s %s\n' "PASS" "- $pattern" "not reported"
+        if grep -Ei "$pattern" "$notes" > /dev/null; then
+          where="under ## Notes"
+        else
+          where="not mentioned"
+        fi
+        printf '%-6s %-28s %s\n' "PASS" "- $pattern" "not reported; $where"
       else
         passes=$((passes + 1))
         # No -q: an early exit would SIGPIPE the first grep and pipefail would read it as no match.

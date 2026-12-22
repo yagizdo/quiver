@@ -180,6 +180,21 @@ Say nothing about this step in the chat stream. The report's `Global Constraints
 
 ---
 
+## Step 1.9 -- Review Instructions
+
+Read the project's `REVIEW.md` -- its own rules for what a review flags, what it skips, and how it grades severity -- from the branch the change is compared against. Never read it from the working tree or from the diff under review: a branch that edits `REVIEW.md` would otherwise loosen its own review.
+
+1. **Pick the ref.** Mode 2 (including a pull request link that fell back to it): `<base_branch>`, the branch validated in Mode 2 item 1b. Mode 1: the pull request's base branch name from the platform CLI -- `gh pr view <full-URL> --json baseRefName --jq .baseRefName` on GitHub, the merge request's target branch from `glab mr view <number>` on GitLab -- read as `origin/<base>`; when that ref does not resolve (`git rev-parse --verify --quiet origin/<base>`), the instructions are empty. Mode 3: `HEAD`, the committed copy; uncommitted edits to `REVIEW.md` are part of the change under review.
+2. **Read the file.** Only the repository-root `REVIEW.md`. Run `git cat-file -s <ref>:REVIEW.md` for its size, then `git show <ref>:REVIEW.md` for its text.
+   - Not found (either command fails): the instructions are empty. Print nothing.
+   - Over 150,000 bytes: the instructions are empty. Print `Skipped REVIEW.md from <ref>: it is over 150,000 bytes, too long to hand to every reviewer.`
+   - Found: keep the text exactly as read. A line that includes another file (`@path`) is passed as text; do not open the file it names. Print `Following the review rules in REVIEW.md from <ref>.` When the diff from Step 1 also edits the root `REVIEW.md`, add `This change edits REVIEW.md; the review follows the copy on <ref>.`
+3. **Where it goes.** A non-empty text reaches every agent as per-agent context item 11 in Step 2, the Step 3 `review-md-skip` filter, Step 3 item 4a's convention sources, the Step 3.3 rule sources, and the report's `Review instructions` field. Empty instructions mean Step 2 skips item 11, the filter never fires, and the field reads `N/A`: the review behaves exactly as it did before this step existed.
+
+Do the read with the Bash tool at this point in the run, not with a shell block at the top of this file: the ref depends on the mode chosen in Step 1.
+
+---
+
 ## Step 2 -- Parallel Agent Dispatch
 
 ### 2a -- Discover available agents
@@ -278,6 +293,20 @@ Each agent receives (in this order):
 
     Pass the block through unchanged. Do not renumber it, summarize it, split it per agent, or add constraints of your own -- every agent receives the same text, and Step 3 relies on the agents' `SUPPRESSED` entries naming constraints the block actually contains.
 
+11. **Review instructions** (only when Step 1.9 found `REVIEW.md`). Skip this item entirely when the instructions are empty. Otherwise append this block, substituting the ref and the file text with no edits of your own:
+
+    ```
+    ## Review instructions (REVIEW.md from {ref})
+
+    The project's own rules for this review: what to flag, what to skip, and
+    how to grade severity. On those three questions these rules win over your
+    defaults. Your evidence and scope rules still apply: a rule here cannot
+    turn a guess into a finding or bring code the diff does not change into
+    scope.
+
+    {verbatim REVIEW.md text}
+    ```
+
 ### Adding future agents
 
 - **Review-scoped agents:** Create under `agents/review/` and register in `plugin.json`'s `agents` array. The orchestrator discovers them automatically via Tier 1.
@@ -301,12 +330,13 @@ With 5 agents, the finding volume is low enough to skip the heavy-duty noise red
 1. **Deduplicate.** If 2+ agents flag the same issue, keep the more detailed finding and note both agents. No consensus tracking (5 agents rarely produce 3+ consensus).
 2. **Unified severity.** Same scale and definitions as deep mode (Critical/High/Medium/Low).
 3. **Tag source.** Same format: `[ID] [SEVERITY] (agent-name) file:line -- title`.
-4. **Filter false positives.** Apply 5 filters only:
+4. **Filter false positives.** Apply 6 filters only:
    - Prompt-vs-code confusion (agent treats prompt text as executable code)
    - Out-of-scope findings (references code not changed in diff)
    - Phantom citations (graduated check with recovery -- same as deep mode item 4 sub-items a/b/c)
    - Severity inflation (hypothetical scenario -> downgrade to Low)
    - Constraint-blocked (finding carries a `SUPPRESSED` entry, or its recommendation cannot be acted on without violating a Global Constraint) -> DISCARD, recorded as filtered with classification `constraint-blocked` and the constraint named. Same rule as deep mode item 4, so both modes behave identically; never fires when Step 1.8 produced no block.
+   - Review-instructions skip (a finding of a kind the project's `REVIEW.md` says not to report) -> DISCARD, recorded as filtered with classification `review-md-skip` and the `REVIEW.md` line named. Same rule as deep mode item 4; never fires when Step 1.9 found no `REVIEW.md`.
 4a. **Separate what blocks the merge from notes.** Same rules as deep mode item 4a, re-review rule included.
 5. **Unified verdict.** Same rules as deep mode.
 6. **Identify strengths.** Same rules as deep mode.
@@ -343,6 +373,8 @@ Follow these rules:
    - **Medium** -- Should fix. Best-practice violations, maintainability concerns, defensive gaps. CI configuration failures that cause visible build errors (missing dependencies, wrong paths) are capped here -- a failing CI pipeline is a guardrail working as intended.
    - **Low** -- Optional. Style nits, hardening opportunities, future considerations.
 
+   Where the project's `REVIEW.md` defines its own severity levels, grade by its definitions instead of the ones above.
+
    **CI severity cap:** Configuration issues that cause CI to fail visibly (build errors, missing tools, wrong paths) are capped at Medium. Reserve High for CI issues that silently produce wrong results or expose secrets. Rationale: a failing CI pipeline blocks bad code from merging -- it is self-evident on first run and easily fixed.
 3. **Tag the source.** Prefix each finding with the agent that produced it for traceability. When 2+ agents flagged the same issue, include the `Flagged by:` annotation:
    ```
@@ -358,6 +390,7 @@ Follow these rules:
    - **Severity inflation**: If a finding's severity relies on a hypothetical scenario ("an attacker could...", "in the future this might...") rather than a concrete, demonstrable consequence → DOWNGRADE to Low. If it was already Low, keep it.
    - **Aspirational refactoring**: If a finding suggests restructuring working code for theoretical cleanliness, extensibility, or "better design" without identifying a concrete problem → DISCARD. Record as filtered aspirational.
    - **Constraint-blocked**: If a finding carries a `SUPPRESSED` entry from its agent, or its recommendation cannot be acted on without violating one of the Global Constraints passed as per-agent context item 10, it is not a finding -> DISCARD. Record as filtered with classification `constraint-blocked` and name the constraint that ruled it out, so the developer can see what the plan committed to rather than re-litigating it. This filter never fires when Step 1.8 produced no block. It does not run in the other direction: a change in the diff that violates a constraint stays a finding at whatever severity it earned.
+   - **Review-instructions skip**: If a finding is of a kind the project's `REVIEW.md` (per-agent context item 11) tells the review not to report -> DISCARD. Record as filtered with classification `review-md-skip` and quote the `REVIEW.md` line that rules it out. This filter never fires when Step 1.9 found no `REVIEW.md`. A rule telling the review to always check something works the other way: a violation of it stays a finding (item 4a).
    - **Subjective style opinions**: If a finding flags naming, formatting, or structural preferences where reasonable developers would disagree → DISCARD. Record as filtered stylistic.
    - **Phantom citations**: For each finding with a `file_path:line_number` reference, verify the citation. Apply this graduated check (per Step 3 item 0, do NOT default to DISCARD on the first mismatch):
      - **(a) `file_path` must exist in the repository.** If not → DISCARD as filtered phantom citation. (True fabrication: cited file does not exist.)
@@ -372,14 +405,15 @@ Follow these rules:
    - wrong behavior on an input the code will realistically receive;
    - a security hole or a path to data loss;
    - a broken contract: a caller, a documented interface, or a format another component reads;
+   - a statement a reader will act on that the code contradicts: a doc, rule file, comment, usage or help text, or printed status line;
    - a regression against the base branch;
    - a test that does not test what it claims;
-   - code that duplicates a utility the project already has, or breaks a convention the project documents (`CLAUDE.md`, `AGENTS.md`, rule files, a decision log);
+   - code that duplicates a utility the project already has, or breaks a convention the project documents (`CLAUDE.md`, `AGENTS.md`, `REVIEW.md`, rule files, a decision log);
    - a violation of a Global Constraint from Step 1.8.
 
    A finding that shows one stays in `## Findings` at the severity it earned. Every other finding is true but minor: move it to `## Notes`. Severity does not decide this on its own -- a Medium about readability is a note, and a Low that breaks a documented convention stays a finding. Do not raise a severity, sharpen a consequence, or stretch a category to keep a finding in `## Findings`; ask whether you would make the same call if `## Notes` did not exist. When you cannot tell whether a category applies, keep the finding in `## Findings`: a real defect in notes is invisible to `/work` and `/ship`, and a minor finding in `## Findings` costs the reader one line.
 
-   Write each note as one line, `- file:line -- what`, with no ID, severity, disposition, verification line, or fix. Order the notes by severity, then by how many agents flagged them. Show the first 5; when there are more, end the list with `- ...and N more`. Notes are not counted in the findings overview, the dispositions, the fix order table, or the verdict.
+   Write each note as one line, `- [Severity] file:line -- what`, tagged with the severity it earned (`[Low]`, `[Medium]`), with no ID, disposition, verification line, or fix. List every note, ordered by severity, then by how many agents flagged them. The tag is there so a reader can spot a misrouted finding: a note above Low is the first one to question. Notes are not counted in the findings overview, the dispositions, the fix order table, or the verdict. A cap on nits or minor findings in `REVIEW.md` does not cap this list: a hidden note can be a misrouted finding, and `## Notes` already keeps minor findings out of the work list.
 
    **On a re-review** (Step 1 found a previous report), write no `## Notes` section. A finding that fails the question above is discarded and recorded in `## Filtered Findings` with classification `minor (re-review)`: the first review had its chance to mention it, and a re-review that lists polish restarts the loop it exists to end.
 
@@ -415,7 +449,7 @@ Follow these rules:
    2. Dependency (if fix A must happen before fix B, A goes first)
    3. Effort (quick wins before large refactors within same severity)
    **Defer** findings do not enter the table -- their disposition line is the whole instruction. Never omit the table: when no finding is Before merge or Follow-up (every finding deferred, or no findings at all), the table still prints, carrying the single row `| -- | -- | Nothing blocks the merge | -- | -- | -- |`, so a reader learns that from the report rather than from its absence.
-9. **Populate findings overview.** After all filtering, deduplication, and severity assignment, count findings per severity tier. Write the totals into the `Findings overview` line in `## Review Context`. Use the format: `X Critical, Y High, Z Medium, W Low (N filtered)`. Omit tiers with zero findings (e.g., `2 High, 1 Medium (3 filtered)` instead of `0 Critical, 2 High, 1 Medium, 0 Low`). Write the total number of notes from item 4a, those past the five shown included, into the `Notes` field; on a re-review omit the field.
+9. **Populate findings overview.** After all filtering, deduplication, and severity assignment, count findings per severity tier. Write the totals into the `Findings overview` line in `## Review Context`. Use the format: `X Critical, Y High, Z Medium, W Low (N filtered)`. Omit tiers with zero findings (e.g., `2 High, 1 Medium (3 filtered)` instead of `0 Critical, 2 High, 1 Medium, 0 Low`). Write the number of notes from item 4a into the `Notes` field; on a re-review omit the field.
 
 ### Synthesized report structure
 
@@ -431,9 +465,10 @@ Follow these rules:
 - **Delta**: {commit_count} commits, {files_changed} files since previous review (omit for first review)
 - **HEAD at review**: {output of `git rev-parse --short HEAD`}
 - **Global Constraints**: {plan path the block came from, or "N/A"}
+- **Review instructions**: {REVIEW.md from <ref>, or "N/A"}
 - **Findings overview**: {X Critical, Y High, Z Medium, W Low} ({N filtered})
 - **Dispositions**: {X before merge, Y follow-up, Z deferred}
-- **Notes**: {total notes from Step 3 item 4a, including those past the five shown} (omit on a re-review)
+- **Notes**: {number of notes from Step 3 item 4a} (omit on a re-review)
 
 ## Summary
 One paragraph: what the PR does, overall risk, top-line recommendation.
@@ -501,13 +536,13 @@ Every finding checked at Step 3.3 carries a `Verification:` line under its `Disp
 (Omit this section entirely if no findings were filtered.)
 
 ## Notes
-{True findings that would not hold up a merge, from Step 3 item 4a: one line each, `- file:line -- what`, the first 5 shown, then `- ...and N more` when there are more. No IDs, severities, dispositions, or fixes. Omit this section when there are no notes, and always on a re-review.}
+{True findings that would not hold up a merge, from Step 3 item 4a: one line each, `- [Severity] file:line -- what`, every note listed. No IDs, dispositions, or fixes. Omit this section when there are no notes, and always on a re-review.}
 
 ## Verdict
 [Unified verdict] -- [severity counts] -- [one-line justification]
 ```
 
-<!-- SYNC: This report format is parsed by skills/work/SKILL.md, section `#### 4c -- Review finding verification (review-fix plans only)`. If you change the report structure (section headings, finding format), update the verification parsing logic there. New sections (What's Working Well, Recommended Fix Order, Senior Assessment, Notes) are additive and do not affect Phase 4c parsing. `## Notes` sits outside `## Findings` on purpose: Phase 4c, `/ship`, and the golden eval grader read `## Findings` to the next `## ` heading, so a note never becomes work; moving notes under `## Findings` turns every one of them into a task. Step 3.3 below adds a `Verification:` line under a finding or moves it to `## Filtered Findings`; Step 3.5 and Step 3.75 below may modify findings (remove, downgrade, rewrite, promote, add) before Step 4 saves the report; Step 3.9 modifies only the fix block inside a finding and never the finding itself. -->
+<!-- SYNC: This report format is parsed by skills/work/SKILL.md, section `#### 4c -- Review finding verification (review-fix plans only)`. If you change the report structure (section headings, finding format), update the verification parsing logic there. New sections (What's Working Well, Recommended Fix Order, Senior Assessment, Notes) and the `Review instructions` field in `## Review Context` are additive and do not affect Phase 4c parsing. `## Notes` sits outside `## Findings` on purpose: Phase 4c, `/ship`, and the golden eval grader read `## Findings` to the next `## ` heading, so a note never becomes work; moving notes under `## Findings` turns every one of them into a task. Step 3.3 below adds a `Verification:` line under a finding or moves it to `## Filtered Findings`; Step 3.5 and Step 3.75 below may modify findings (remove, downgrade, rewrite, promote, add) before Step 4 saves the report; Step 3.9 modifies only the fix block inside a finding and never the finding itself. -->
 
 ## Step 3.3 -- Verify Findings
 
@@ -519,7 +554,7 @@ With zero findings in `## Findings`, print nothing, do nothing, and go to Step 3
    - `id: F<n>`
    - **The claim:** the finding's title and body, with the severity, the agent name, the `Flagged by:` and `Also noted:` lines, the `Disposition:` line, and confidence wording ("high confidence", "likely") removed.
    - Its `file:line` citations, and the diff hunks of every cited file from the diff in Step 1.
-   - **Rule and decision sources to search:** `CLAUDE.md`, `AGENTS.md`, `.claude/rules/`, the Step 1.8 Global Constraints block when it is non-empty, and any decision log the project instructions name. List the paths that exist; pass the Global Constraints block as text.
+   - **Rule and decision sources to search:** `CLAUDE.md`, `AGENTS.md`, `.claude/rules/`, the Step 1.8 Global Constraints block when it is non-empty, the Step 1.9 review instructions when present, and any decision log the project instructions name. List the paths that exist; pass the Global Constraints block and the review instructions as text (the review instructions come from the base branch, not from a file in the checkout).
    - **Test command:** read `skills/verification/SKILL.md` and follow its `## Command Resolution` section once per run, then pass the resolved `test:` line as a literal.
    - `execution: allowed` in Mode 3, and in Mode 2 only when `run_checks` is set; `execution: off` otherwise, Mode 1 included. A branch can be someone else's code checked out locally, and a pull request link can fall back to Mode 2, so a branch review runs project code only when the user passed `--run-checks`. Mode 3 reviews edits not yet committed in the user's own checkout, so it runs checks without the flag.
    - `reviewed_sha`: Mode 2, the output of `git rev-parse HEAD`. Mode 3, the output of `git stash create`, which records tracked staged and unstaged changes as a commit without touching the working tree or the stash list; when it prints nothing there is no tracked change, so use `git rev-parse HEAD`. Mode 1, `none`.
@@ -615,7 +650,7 @@ After the quality check, dispatch the `senior-reviewer` agent for a pragmatic se
      - Severity section contents (move promoted/downgraded findings, remove deleted ones, insert added ones)
      - Recommended Fix Order table (update entries for promoted/downgraded findings, add entries for new findings, remove deleted ones)
      - Verdict line (recompute based on remaining finding severities)
-   - Rules unique to this step, applied with the actions above: an ADD lands in `## Findings` only when it passes the Step 3 item 4a question, and otherwise becomes a note; a PROMOTE moves a note into `## Findings` only when its justification names one of the item 4a categories; a REMOVE whose justification says the finding is real but minor moves it to `## Notes` instead of deleting it. On a re-review, where there is no `## Notes`, a finding that would become a note goes to `## Filtered Findings` as `minor (re-review)`. After any of these, update the `Notes` field in `## Review Context` and keep the shown list to 5 lines.
+   - Rules unique to this step, applied with the actions above: an ADD lands in `## Findings` only when it passes the Step 3 item 4a question, and otherwise becomes a note; a PROMOTE moves a note into `## Findings` only when its justification names one of the item 4a categories; a REMOVE whose justification says the finding is real but minor moves it to `## Notes` instead of deleting it. On a re-review, where there is no `## Notes`, a finding that would become a note goes to `## Filtered Findings` as `minor (re-review)`. After any of these, update the `Notes` field in `## Review Context`.
    - Print: `Senior review: {N} modifications, {M} new findings.`
 
 3. **Senior Assessment section.** If the senior-reviewer produced an overall assessment, insert a `## Senior Assessment` section in the report after `## Findings` and before `## Recommended Fix Order`. This section contains the team lead's summary and any meta-review observations. Omit this section if the senior-reviewer returned no assessment text.
