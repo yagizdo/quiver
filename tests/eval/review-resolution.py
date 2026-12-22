@@ -58,13 +58,12 @@ def end_point(sha, branch):
     for c in merges.split():
         if ok("merge-base", "--is-ancestor", sha, c) and not ok("merge-base", "--is-ancestor", sha, c + "^1"):
             return git("rev-parse", c + "^2")[1]
-    # Not merged into HEAD: fall back to a local branch that holds the commit.
+    # Not merged into HEAD: fall back to the reviewed branch if it still holds the commit.
+    # Any other branch that contains it (main, an unrelated branch) has an unrelated tip.
     _, names = git("branch", "--contains", sha, "--format=%(refname:short)")
-    names = names.split()
-    if not names:
+    if branch not in names.split():
         return None
-    name = branch if branch in names else names[0]
-    return git("rev-parse", name)[1]
+    return git("rev-parse", branch)[1]
 
 
 def changed_ranges(sha, end, old, new):

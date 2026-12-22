@@ -76,6 +76,7 @@ class ReviewResolutionTest(unittest.TestCase):
                 (repo / (name + ".py")).write_text(numbered(name, 20))
             git("add", "-A")
             git("commit", "-q", "-m", "base")
+            base = git("rev-parse", "--short=7", "HEAD")
 
             git("checkout", "-q", "-b", "feat")
             edit_line(repo / "a.py", 10, "a line 10 feature")
@@ -96,6 +97,9 @@ class ReviewResolutionTest(unittest.TestCase):
 
             (reports / "review-2026-01-01_00-00-00.md").write_text(report("feat", reviewed))
             (reports / "review-2026-01-02_00-00-00.md").write_text(report("gone", "0000000"))
+            # A mainline commit reviewed on a branch that no longer exists: no merge brought
+            # it in, and the branches that contain it are not the reviewed branch.
+            (reports / "review-2026-01-03_00-00-00.md").write_text(report("deleted-branch", base))
 
             run = subprocess.run(["python3", script, str(reports)], cwd=str(repo), env=ENV,
                                  text=True, capture_output=True)
@@ -110,6 +114,7 @@ class ReviewResolutionTest(unittest.TestCase):
             self.assertRegex(out, r"L3\s+Low\s+d\.py:2\s+untouched")
             self.assertRegex(out, r"note\s+Low\s+a\.py:6\s+changed")
             self.assertRegex(out, r"review-2026-01-02_00-00-00\.md\s+review commit not found")
+            self.assertRegex(out, r"review-2026-01-03_00-00-00\.md\s+merge point unknown")
             self.assertIn(PROXY, out)
 
     def test_missing_reports_dir(self):
