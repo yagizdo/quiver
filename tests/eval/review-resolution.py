@@ -5,8 +5,8 @@ Usage, from the repository root: python3 tests/eval/review-resolution.py [report
 The reports dir defaults to .claude/reports. Free: reads git only, calls no model.
 
 For each review-*.md it reads the reviewed commit from "HEAD at review", finds the
-tip of the branch when it was merged (the second parent of the first-parent merge
-that brought the reviewed commit in), and checks every cited path:line under
+tip of the branch when it was merged (the second parent of the earliest merge on
+the ancestry path that brought the reviewed commit in), and checks every cited path:line under
 ## Findings and ## Notes against the diff between the two.
 """
 import os
@@ -54,7 +54,9 @@ def context_value(text, label):
 
 def end_point(sha, branch):
     """Tip of the branch that carried sha when it was merged, or None."""
-    _, merges = git("rev-list", "--first-parent", "--merges", "--reverse", sha + "..HEAD")
+    # Every merge on the ancestry path, oldest first: a first-parent walk from a branch
+    # that later merged main in finds that update merge, whose second parent is main.
+    _, merges = git("rev-list", "--merges", "--ancestry-path", "--topo-order", "--reverse", sha + "..HEAD")
     for c in merges.split():
         if ok("merge-base", "--is-ancestor", sha, c) and not ok("merge-base", "--is-ancestor", sha, c + "^1"):
             return git("rev-parse", c + "^2")[1]

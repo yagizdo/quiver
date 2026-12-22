@@ -104,6 +104,18 @@ class ReviewResolutionTest(unittest.TestCase):
             run = subprocess.run(["python3", script, str(reports)], cwd=str(repo), env=ENV,
                                  text=True, capture_output=True)
             out = run.stdout
+
+            # Run again from a branch cut before the merge that later took main in: its
+            # only first-parent merge is that update, whose second parent is main's tip.
+            git("checkout", "-q", "-b", "feat2", base)
+            (repo / "e.py").write_text(numbered("e", 3))
+            git("add", "e.py")
+            git("commit", "-q", "-m", "feat2 work")
+            git("merge", "-q", "--no-ff", "-m", "merge main into feat2", "main")
+            run2 = subprocess.run(["python3", script, str(reports)], cwd=str(repo), env=ENV,
+                                  text=True, capture_output=True)
+            self.assertEqual(run2.returncode, 0, run2.stdout + run2.stderr)
+            self.assertRegex(run2.stdout, r"M1\s+Medium\s+a\.py:15\s+untouched")
             self.assertEqual(run.returncode, 0, out + run.stderr)
 
             self.assertRegex(out, r"H1\s+High\s+a\.py:5\s+changed")
