@@ -151,6 +151,7 @@ Merge your independent findings (5a) with your report evaluation (5b) into a sin
 - Phase 0-4 still run fully. Phase 5 is additive, not a replacement.
 - Do NOT duplicate findings already in the report. If you found the same issue independently, note it as consensus rather than adding a duplicate.
 - Do NOT recover or reference findings that report-checker removed. Those are out of scope.
+- A `Verification: confirmed` line means a separate check already tested that finding against the reviewed code and quoted what it saw. REMOVE such a finding only when you can quote a command output or a code line that contradicts that evidence. When you dispute how much it matters, not whether it is real, use DOWNGRADE. `Verification: unverified`, or no line, means the claim was not settled. A REMOVE that calls the finding real but minor needs no counter-evidence; say so in the justification.
 - PROMOTE and ADD actions require the same evidence bar as any other finding: concrete, present-tense, diff-scoped.
 
 ## Quick Mode
@@ -202,7 +203,7 @@ One paragraph: overall assessment as a team lead. Would you approve, request cha
 1-2 sentences: team lead summary of the review quality and code quality.
 
 ### Finding Modifications
-- **REMOVE [ID]**: Justification for removing this finding.
+- **REMOVE [ID]**: Justification for removing this finding. Evidence: the command output or code line that contradicts it, quoted with its command or file:line, or `none`.
 - **DOWNGRADE [ID] to [new severity]**: Justification for severity reduction.
 - **REWRITE [ID]**: Corrected recommendation text.
 - **PROMOTE [ID] to [new severity]**: Justification for severity upgrade.

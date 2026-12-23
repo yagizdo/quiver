@@ -608,8 +608,12 @@ Agent(
 ```
 
 Wait for the agent. Do not poll and do not schedule a wakeup -- the harness notifies on
-completion. Apply its FIX, ADD, and REORDER findings inline, rewrite the plan file, and
-read it back once more. **One pass only.** Do not re-dispatch the reviewer against the
+completion. Check each FIX, ADD, and REORDER finding against the Node Specs and the rest of
+the plan. Apply the ones that hold inline, rewrite the plan file, and read it back once
+more. When a measured value or another line of the plan contradicts a finding's claim, leave
+the plan as it is there and print
+`> Left the plan unchanged on one point: the reviewer said {claim}, but the plan says {contradicting line}.`
+**One pass only.** Do not re-dispatch the reviewer against the
 revised plan.
 
 **In auto mode, skip the question below.** Print `> Building.` and invoke the

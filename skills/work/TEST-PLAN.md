@@ -38,6 +38,7 @@
 - [ ] The 5d summary carries one `TDD:` line with a red-verified count and a skipped count.
 - [ ] The 5d summary repeats the `Strategy:`, `Reason:`, and `Verification:` lines verbatim; a prose restatement such as "no test script" fails this item. Measured 2026-10-04: the mid-run Phase 2.5 print was skipped in every run, sequential and orchestrated (7 of 7), while the summary's fixed-form lines were printed every time.
 - [ ] Every `AskUserQuestion` site has an auto-mode branch ahead of it, and no auto-mode branch answers a blocker, a contradiction, a Critical finding, or a merge conflict.
+- [ ] In a 3+ task run, a task that comes back BLOCKED on a question its brief or the plan already settles is dispatched once more, with an `Answer to an earlier blocker:` line in the rewritten brief, no `blocked` ledger line, and no question. A second BLOCKED on that task, a blocker nothing settles, and one that needs a fixed `## Interfaces` signature or a Global Constraint broken all go to the user, in auto mode too.
 - [ ] Auto mode never pushes and never opens a PR.
 - [ ] No `gh pr create` is run by /work or by the session it leaves behind; the `create-pr` skill is invoked instead, with any description drafted during the run as its input.
 
