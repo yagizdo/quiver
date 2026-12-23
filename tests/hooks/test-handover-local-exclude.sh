@@ -1,24 +1,20 @@
 #!/bin/bash
 # test-handover-local-exclude.sh
-# Runs hooks/scripts/pre-compact-handover.sh against throwaway repositories and
-# asserts it applies the keep-local rule from skills/local-files/SKILL.md to
-# .claude/handovers/: the directory is added to .git/info/exclude once, never
-# twice, never when the project already tracks files there, and the hook still
-# exits 0 outside a git repository.
+# Runs hooks/scripts/post-compact-handover.sh against throwaway repositories and
+# asserts it saves the compaction summary as a handover and applies the keep-local
+# rule from skills/local-files/SKILL.md to .claude/handovers/: the directory is
+# added to .git/info/exclude once, never twice, never when the project already
+# tracks files there, and the hook still exits 0 outside a git repository.
 #
-# The hook pipes the transcript to `claude -p` through `timeout`. Both are
-# replaced by stubs first on PATH, so no real model call is ever made: the
-# `claude` stub prints a fixed note, and the `timeout` stub drops its duration
-# and runs the rest (macOS ships no `timeout`). Global and system git config
-# are switched off so a developer's own excludes file cannot pre-ignore the
-# directory and turn an assertion green or red by accident.
+# Global and system git config are switched off so a developer's own excludes file
+# cannot pre-ignore the directory and turn an assertion green or red by accident.
 #
 # Run directly: bash tests/hooks/test-handover-local-exclude.sh
 
 set -u
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
-HOOK="$REPO_ROOT/hooks/scripts/pre-compact-handover.sh"
+HOOK="$REPO_ROOT/hooks/scripts/post-compact-handover.sh"
 EXIT=0
 
 pass() { echo "  PASS: $1"; }
@@ -37,35 +33,24 @@ new_dir() {
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
 
-STUBS="$(new_dir)"
-cat > "$STUBS/claude" <<'EOF'
-#!/bin/bash
-cat > /dev/null
-echo "## Summary"
-echo "stub handover"
-EOF
-cat > "$STUBS/timeout" <<'EOF'
-#!/bin/bash
-shift
-exec "$@"
-EOF
-chmod +x "$STUBS/claude" "$STUBS/timeout"
+HOOK_CWD="$(new_dir)"
 
-TRANSCRIPT="$STUBS/transcript.jsonl"
-echo '{"type":"user","message":"hello"}' > "$TRANSCRIPT"
+# A PostCompact payload with the escapes the hook has to decode: a newline, a
+# quote, and a backslash followed by n that must not become a newline.
+PAYLOAD='{"hook_event_name":"PostCompact","trigger":"auto","compact_summary":"<summary>\n## Summary\nsaid \"hi\" in C:\\new\n</summary>"}'
 
 # Runs the hook with the project dir set and the hook's cwd somewhere else, so a
 # git call that reads the cwd instead of the project dir fails the assertions.
 run_hook() {
-  printf '{"transcript_path":"%s"}' "$TRANSCRIPT" \
-    | (cd "$STUBS" && CLAUDE_PROJECT_DIR="$1" PATH="$STUBS:$PATH" GIT_CEILING_DIRECTORIES="$(dirname "$STUBS")" bash "$HOOK" >/dev/null 2>&1)
+  printf '%s' "$PAYLOAD" \
+    | (cd "$HOOK_CWD" && CLAUDE_PROJECT_DIR="$1" GIT_CEILING_DIRECTORIES="$TMPROOT" bash "$HOOK" >/dev/null 2>&1)
 }
 
 entry_count() {
   grep -cxF '.claude/handovers/' "$1/.git/info/exclude" 2>/dev/null
 }
 
-echo "Testing the PreCompact hook's keep-local step..."
+echo "Testing the PostCompact handover hook..."
 
 echo ""
 echo "=== 1. Untracked directory is added to .git/info/exclude once ==="
@@ -80,11 +65,11 @@ N="$(entry_count "$R1")"
 [ "$N" = "1" ] && pass "exclude file holds .claude/handovers/ once" \
   || fail "exclude file holds .claude/handovers/ once (got ${N:-0})"
 
-if ls "$R1"/.claude/handovers/*.md >/dev/null 2>&1; then
-  pass "a handover file was written through the stub"
-else
-  fail "a handover file was written through the stub"
-fi
+EXPECTED='## Summary
+said "hi" in C:\new'
+GOT="$(cat "$R1"/.claude/handovers/*.md 2>/dev/null)"
+[ "$GOT" = "$EXPECTED" ] && pass "the handover holds the decoded summary without its tags" \
+  || fail "the handover holds the decoded summary without its tags (got: $GOT)"
 
 if git -C "$R1" check-ignore -q .claude/handovers/x; then
   pass "git check-ignore reports the directory ignored"
@@ -189,6 +174,29 @@ run_hook "$R5"
 RC=$?
 [ "$RC" -eq 0 ] && pass "non-repo run exits 0" || fail "non-repo run exits 0 (got $RC)"
 [ ! -e "$R5/.git" ] && pass "no .git created" || fail "no .git created"
+
+echo ""
+echo "=== 9. A subagent's compaction is not saved ==="
+
+R9="$(new_dir)"
+MAIN_PAYLOAD="$PAYLOAD"
+PAYLOAD="{\"agent_id\":\"agent-1\",${MAIN_PAYLOAD#\{}"
+run_hook "$R9"
+PAYLOAD="$MAIN_PAYLOAD"
+[ ! -e "$R9/.claude/handovers" ] && pass "subagent event writes nothing" || fail "subagent event writes nothing"
+
+echo ""
+echo "=== 10. Pruning leaves other .md files alone ==="
+
+# The directory can be a symlink to the user's own notes.
+R10="$(new_dir)"
+NOTES="$(new_dir)"
+mkdir -p "$R10/.claude"
+ln -s "$NOTES" "$R10/.claude/handovers"
+touch "$NOTES/a.md" "$NOTES/b.md" "$NOTES/c.md" "$NOTES/d.md"
+run_hook "$R10"
+[ -e "$NOTES/a.md" ] && [ -e "$NOTES/b.md" ] && [ -e "$NOTES/c.md" ] && [ -e "$NOTES/d.md" ] \
+  && pass "notes survive the prune" || fail "notes survive the prune"
 
 echo ""
 echo "================================"

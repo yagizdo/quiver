@@ -2,7 +2,7 @@
 # test-handover-sync-contract.sh
 # Binds the 8 handover section headings across the two files that hand-copy them:
 #   skills/handover/SKILL.md          -- the /handover prompt, headings under the SYNC marker
-#   hooks/scripts/pre-compact-handover.sh -- PROMPT_PREFIX, the same 8 headings for `claude -p`
+#   hooks/scripts/pre-compact-handover.sh -- PROMPT_PREFIX, the same 8 headings for the compaction summary
 #
 # The two paths write into the same directory and are read back by the same consumer:
 # skills/load-handover/SKILL.md, and any human opening the newest file in

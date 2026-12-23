@@ -65,6 +65,6 @@ Rules:
 3. Do not collapse multiple decisions into a single prompt unless the original `AskUserQuestion` call did so. One question per polyfill prompt is the default.
 4. After the user replies with a number, restate the choice in one sentence ("Going with option 2: ...") before continuing. This catches misclicks visible to the user before the action runs.
 
-## PreCompact hook
+## No automatic handover
 
-Cursor's `preCompact` hook event maps to Claude Code's PreCompact event. The handover auto-save script ships unchanged. If it ever fails to fire, see the Cursor install subsection in the root `README.md` for the one-time field-name verification step.
+Quiver saves no handover automatically on Cursor: its `preCompact` hook only observes, and no Cursor hook receives the compaction summary. Run the `/handover` skill instead.

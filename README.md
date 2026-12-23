@@ -97,7 +97,7 @@ The script symlinks Quiver into every runtime it detects, and prints the install
 
 | Component | Count |
 |-----------|-------|
-| Hooks | 3 |
+| Hooks | 4 |
 | Skills | 22 |
 | Agents | 22 |
 
@@ -238,12 +238,15 @@ Re-review detection: if you run `/quiver:review` again on the same branch after 
 | Hook | Event | Description |
 |------|-------|-------------|
 | `pre-tool-use-guard` | PreToolUse | Classifies every Bash command before it runs -- refuses the handful that are irreversible, prompts on the destructive-but-recoverable ones, stays silent otherwise |
-| `pre-compact-handover` | PreCompact | Summarizes the conversation and saves a handover before the CLI compacts context |
+| `pre-compact-handover` | PreCompact | Asks Claude Code to write its compaction summary under the handover headings |
+| `post-compact-handover` | PostCompact | Saves that summary as a handover after an automatic compaction (Claude Code only) |
 | `session-start-auto-dispatch` | SessionStart | Reads every skill's `when-to-use` and emits a routing block so intent matches invoke the right skill |
 
 > To turn the guard's confirmation prompts off, add `"env": {"QUIVER_GUARD_PROMPTS": "off"}` to `~/.claude/settings.json`, or to a project's `.claude/settings.json` for that project only. The refusals for `rm -rf /` and `rm -rf ~` stay on.
 
 > The handover hook keeps the 3 most recent handovers in `.claude/handovers/` and prunes older ones automatically. Filenames are timestamps, so sort order is lexicographic.
+
+> The automatic handover is a copy of Claude Code's own compaction summary. Claude Code keeps the newest message outside that summary, so the message you sent just as compaction started can be missing from the file.
 
 ## Agents
 
@@ -350,7 +353,7 @@ The Figma plugin side is a manual import from the bridge's [releases page](https
 
 Quiver writes its working files into your project: specs from `/brainstorm` in `.claude/specs/` (earlier releases used `docs/brainstorms/`), plans in `.claude/plans/`, review reports in `.claude/reports/`, handovers in `.claude/handovers/`, and `/work` progress in `.claude/work/`. They stay out of git with no setup. The first time a skill writes one of these folders in a git repository, it adds the folder to `.git/info/exclude` and prints a line saying so. That file is git's local ignore list for your clone: the folder drops out of `git status`, and no file in the repository changes.
 
-To keep a folder in git instead, commit a file in it, or say so in the project's `CLAUDE.md` or `AGENTS.md`. The handover hook that runs before compaction cannot read those files, so for `.claude/handovers/` commit a file. A folder already listed in `.git/info/exclude` stays out of git until you delete its line there.
+To keep a folder in git instead, commit a file in it, or say so in the project's `CLAUDE.md` or `AGENTS.md`. The hook that saves a handover at compaction cannot read those files, so commit a file in `.claude/handovers/` instead. A folder already listed in `.git/info/exclude` stays out of git until you delete its line there.
 
 ## CLI Notes
 
@@ -359,11 +362,12 @@ To keep a folder in git instead, commit a file in it, or say so in the project's
 - Cursor sees a Claude Code install but not a Codex install.
 - The clone at `~/.cursor/plugins/local/quiver` has to be a real directory. Cursor ignores a symlink there that points to a clone somewhere else.
 - The `cursor-agent` CLI does not load plugin skills. Use the Cursor IDE.
-- If no handover appears in `.claude/handovers/` after a compaction, run `/handover` yourself.
+- Cursor does not save a handover automatically. Run `/handover` yourself.
 
 ### Codex
 
-- The handover auto-save runs before compaction once the hook is trusted. If Codex asks you to review hooks, open `/hooks` and trust Quiver's.
+- Codex does not save a handover automatically. Run `/handover` yourself.
+- If Codex asks you to review hooks, open `/hooks` and trust Quiver's.
 
 ### OpenCode
 
