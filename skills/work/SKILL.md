@@ -215,6 +215,8 @@ Every task on this path is subject to the plan's `## Global Constraints` when th
 
 **Commits:** After each logical unit, commit if the evidence line is a pass and the change is meaningful (`git add <specific files>` -- never `git add .`). Wait if tests fail or the message would say "WIP". Heuristic: "Can I write a message describing a complete, valuable change?" Write each message by the rules in the `# Commit Message Generation` section of `skills/commit/SKILL.md`, read once per run at the first commit.
 
+**After the last task's pass line,** before its commit, record the tree id as `### Reusing a pass` in `skills/verification/SKILL.md` describes. Phase 4a needs it to quote that pass.
+
 **Blockers:** Stop immediately. Note in TodoWrite. Ask the user. Do not proceed until resolved.
 
 ### Phase 4: Quality Check
@@ -223,13 +225,13 @@ Before shipping, verify the work meets standards.
 
 #### 4a -- Core checks (always run)
 
-1. **Tests pass.** Run the test command resolved in Phase 2.5 and quote the evidence line from this run -- exit code and the runner's summary line, per the `## Evidence Rule` section of `skills/verification/SKILL.md`. A claim without that line is not a pass. When the command resolved to `none`, this item is a WARNING, not a block: print `Tests: skipped -- <reason>` here and again in the 5d summary.
+1. **Tests pass.** Run the test command resolved in Phase 2.5 and quote the evidence line from this run -- exit code and the runner's summary line, per the `## Evidence Rule` section of `skills/verification/SKILL.md`. A claim without that line is not a pass. When a full pass from earlier in this run still stands under `### Reusing a pass` of that file, quote it instead of running the command again: the Post-Merge Validation pass after orchestration, or the last task's pass on the sequential path. After a new run that passes, record its tree id; 4e compares against it, and so does `/ship`. When the command resolved to `none`, this item is a WARNING, not a block: print `Tests: skipped -- <reason>` here and again in the 5d summary.
 2. **Linting passes.** Run the project's lint command if one exists.
 3. **All TodoWrite tasks marked completed.** No tasks left in progress.
 4. **Code follows existing patterns.** No new conventions introduced unless the plan explicitly called for them.
 5. **No uncommitted changes** that belong to this work.
 6. **Plan checkboxes updated** (if applicable).
-7. **Post-merge test suite passes** (when orchestration was used), using the same resolved command and quoting its evidence line; all worktree branches merged with no unresolved conflicts.
+7. **Post-merge test suite passes** (when orchestration was used): the evidence line from item 1 covers the merged result, so do not run the command a second time for this item; all worktree branches merged with no unresolved conflicts.
 
 **These are BLOCKING -- fix all before proceeding to Phase 5.**
 
@@ -273,7 +275,7 @@ If Phase 1 identified this as a review-fix plan and the review report was succes
    Buttons: `["Fix it now", "Skip -- criterion is outdated", "Mark as met (I've verified manually)"]`
    All criteria must be **Met** to proceed to Phase 5.
 
-7. **Convergence verdict.** If all in-scope findings are **Addressed** AND all acceptance criteria are **Met**, the review-fix cycle is **COMPLETE** -- proceed to Phase 5, do NOT trigger another review. If `review_iteration >= 2`, the cycle is **COMPLETE** regardless of remaining Low/Medium warnings; only unaddressed Critical findings can block. Print:
+7. **Convergence verdict.** If all in-scope findings are **Addressed** AND all acceptance criteria are **Met**, the review-fix cycle is **COMPLETE** -- proceed to 4e, do NOT trigger another review. If `review_iteration >= 2`, the cycle is **COMPLETE** regardless of remaining Low/Medium warnings; only unaddressed Critical findings can block. Print:
    ```
    Review-Fix Cycle Status: Iteration {review_iteration} | Findings {addressed}/{total_in_scope} | Criteria {met}/{total_criteria} | COMPLETE
    ```
@@ -284,12 +286,18 @@ If Phase 1 identified this as a review-fix plan and the review report was succes
 
 **SKIP this phase entirely if this is a review-fix plan.** The Phase 4c verification is the quality gate for review-fix work. Dispatching review agents on review-fix changes creates infinite loops -- the agents will always find new issues that weren't in the original scope.
 
+**Skip it too when `/ship` started this run and its review will follow.** Both must hold: the `ship` skill invoked `/work` in this conversation (`--auto` alone does not show that, because a user can pass it), and git is available with a `main` or `master` branch that resolves. `/ship` then runs `/quiver:review` on this branch next. Without git or such a branch it skips that review, so this phase stays.
+
 For **non-review-fix plans** with large, risky, or security-sensitive changes, consider dispatching review agents. Discover available review agents by scanning `agents/review/*.md` and dispatch them in parallel -- one `Agent` call per agent, all in a single response, the way `skills/review/SKILL.md` Step 2 does it. The scan skips `finding-verifier`, which needs a finding and a reviewed commit that this phase never supplies.
 
 **Do not use review agents by default.** Tests + linting + pattern-following is sufficient for most work. Reserve agent reviews for:
 - Large refactors (10+ files) that are NOT review-fix plans
 - Security-sensitive changes (auth, permissions, data access)
 - Complex business logic or algorithms
+
+#### 4e -- Full run after a late change
+
+Check whether files changed after the pass 4a printed: a lint command that fixed files, or an edit made in 4a, 4b, 4c, or 4d. Compare the tree ids as `### Reusing a pass` in `skills/verification/SKILL.md` describes. When a project file changed, or there is no id to compare and anything was edited, run the resolved test command once, print the new evidence line, and record its tree id. That line replaces the one from 4a in everything that follows. A failure blocks like any item in 4a: fix it, then run again. When nothing changed, print nothing and go on.
 
 ### Phase 5: Ship
 
@@ -302,6 +310,8 @@ For **non-review-fix plans** with large, risky, or security-sensitive changes, c
 #### 5a -- Final commit
 
 If there are uncommitted changes after Phase 4, stage the relevant files (specific files only -- never `git add .`) then invoke the `commit` skill. If the user cancels, do not re-ask or proceed to 5b. In auto mode, commit directly instead of delegating to the prompt, writing the message by the same `# Commit Message Generation` section of `skills/commit/SKILL.md` that Phase 3 commits under.
+
+When a commit hook changed files during that commit, the tested code is not the committed code: run the resolved test command once more and print the new evidence line. A failure goes back to 4a.
 
 #### 5b -- Create PR
 
