@@ -559,7 +559,7 @@ With zero findings in `## Findings`, print nothing, do nothing, and go to Step 3
    - `execution: allowed` in Mode 3, and in Mode 2 only when `run_checks` is set; `execution: off` otherwise, Mode 1 included. A branch can be someone else's code checked out locally, and a pull request link can fall back to Mode 2, so a branch review runs project code only when the user passed `--run-checks`. Mode 3 reviews edits not yet committed in the user's own checkout, so it runs checks without the flag.
    - `reviewed_sha`: Mode 2, the output of `git rev-parse HEAD`. Mode 3, the output of `git stash create`, which records tracked staged and unstaged changes as a commit without touching the working tree or the stash list; when it prints nothing there is no tracked change, so use `git rev-parse HEAD`. Mode 1, `none`.
    - Mode 3 only: the main checkout path (`git rev-parse --show-toplevel`) and the cited files that `git ls-files --others --exclude-standard` lists. Untracked files are in no commit, so the check reads them from that path.
-   - **Project safety rules:** every line in the project instructions that limits what may be run or touched (devices, simulators, databases, external services, destructive commands), quoted. A checking agent does not inherit this session's rules, so the prompt is the only place they reach it.
+   - **Project safety rules:** every line in the project instructions, and every rule the user gave in this conversation, that limits what may be run or touched (devices, simulators, databases, external services, destructive commands), quoted. A checking agent loads `CLAUDE.md` on its own, but a rule given in this conversation reaches it only through this prompt.
 
    Never pass another agent's reasoning, verdict, severity, or fix block. A checker shown a prior label tends to agree with it.
 
@@ -568,6 +568,7 @@ With zero findings in `## Findings`, print nothing, do nothing, and go to Step 3
    If the Agent call fails because `quiver:finding-verifier` is not an available agent type, mark every finding `Verification: unverified -- the check could not run in this session`, print `Could not check the findings against the code in this session; the report marks them as unchecked.`, and go to Step 3.5.
 
 3. **Apply each verdict.** Each agent returns `### F<n> -- CONFIRMED`, `### F<n> -- REFUTED`, or `### F<n> -- UNVERIFIABLE`, each followed by `- evidence:` lines, then a closing `WORKTREE: <path>|none` line. Map `F<n>` back to the report ID.
+   - A REFUTED verdict counts only when its `- evidence:` line quotes a command output, a code line, or a recorded decision. Without such a quote, treat it as UNVERIFIABLE, with the reason `the check ruled it out without quoted evidence`.
    - **REFUTED:** remove the finding from `## Findings` and add it to `## Filtered Findings` as `- [<report ID>] refuted-by-verification -- <file:line> -- <title> -- <one evidence line>`, where `<file:line>` is the finding's first citation as written in `## Findings`.
    - **CONFIRMED:** add `Verification: confirmed -- <one evidence line>` under the finding's `Disposition:` line.
    - **UNVERIFIABLE:** add `Verification: unverified -- <reason>` under the `Disposition:` line, the reason taken from its `- evidence:` line (what would settle it).
