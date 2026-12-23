@@ -420,8 +420,9 @@ Agent(
 
 1. Parse the agent's structured findings.
 2. **Zero findings** -- proceed to Step 7.
-3. **Findings exist** -- apply edits:
-   - **FIX/ADD/REORDER:** edit the plan content inline.
+3. **Findings exist** -- check each FIX, ADD, and REORDER against the plan, the source specification, and the files it names before applying it; the reviewer can misread them:
+   - **FIX/ADD/REORDER that holds:** edit the plan content inline.
+   - **FIX/ADD/REORDER that they contradict** (the plan or file does not say what the finding claims, or the specification requires what it wants changed): leave the plan as it is and record the finding under `### Plan Guard Notes` with the contradicting line quoted.
    - **NOTE:** append to the `### Plan Guard Notes` subsection in the plan's Context section (create it if it does not exist from Step 6).
 4. Do NOT re-dispatch the agent. One pass only. Proceed to Step 7.
 

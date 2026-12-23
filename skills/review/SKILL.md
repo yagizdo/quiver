@@ -600,7 +600,7 @@ After synthesis, dispatch the `report-checker` agent for an independent quality 
    - **Zero issues:** Print `Quality check passed -- report is ready.` Proceed to Step 3.75.
    <!-- SYNC: The apply-fixes procedure below (REMOVE/DOWNGRADE/REWRITE actions + recalculation steps) is duplicated in skills/report-check/SKILL.md Step 4 "Apply fixes" block. Keep both in sync. -->
    - **Issues found:** Apply the recommended actions:
-     - REMOVE: Delete the finding from the report.
+     - REMOVE: Delete the finding from the report. A REMOVE on a finding that carries `Verification: confirmed` is applied only when its `Evidence:` quotes a command output or a code line that contradicts the evidence on that line; otherwise the finding stays unchanged and the objection goes in one line under `## Quality Check Notes`, created just before `## Verdict` when absent.
      - DOWNGRADE: Change the finding's severity and move it to the correct section.
      - REWRITE: Replace the finding's recommendation text with the corrected version. It changes only the recommendation text, so the finding keeps its `Verification:` line.
    - After applying fixes, recalculate:
@@ -609,11 +609,12 @@ After synthesis, dispatch the `report-checker` agent for an independent quality 
      - Severity section contents (move downgraded findings, remove deleted ones)
      - Recommended Fix Order table (remove entries for deleted/downgraded findings)
      - Verdict line (recompute based on remaining finding severities)
-   - Print: `Quality check: {N} issues found and fixed.`
+   - Print: `Quality check: {N} issues found and fixed.` N counts only the actions applied; leave the line out when it is zero.
+   - When an objection was not applied, print: `Kept {K} findings the quality check wanted to remove. They had been confirmed against the code, and it gave no evidence that they are wrong. Its objections are listed near the end of the report.`
 
-3. **Retry (max 1).** Re-dispatch `report-checker` with the corrected report.
+3. **Retry (max 1).** When item 2 applied nothing, the report is unchanged: skip the retry and proceed to Step 3.75. Otherwise re-dispatch `report-checker` with the corrected report, and skip every objection already listed under `## Quality Check Notes`: it is not applied, counted, or listed a second time.
    - **Zero issues on retry:** Proceed to Step 3.75.
-   - **Issues remain on retry:** Proceed to Step 3.75 anyway. Do NOT retry again. Append a `## Quality Check Notes` section to the end of the report (before Verdict) listing the unresolved items with their QA IDs and descriptions.
+   - **Issues remain on retry:** Proceed to Step 3.75 anyway. Do NOT retry again. List the unresolved items with their QA IDs and descriptions under `## Quality Check Notes`, after any objection already there; create the section just before `## Verdict` when it is absent.
    - Print: `Quality check: {N} items remain after correction. Proceeding with the report.`
 
 4. The max iteration count (1 retry after initial check) is a hard limit. This prevents infinite correction loops. The same discipline that applies to the report-checker agent applies here: if the report is good enough after one correction pass, stop.
@@ -640,7 +641,7 @@ After the quality check, dispatch the `senior-reviewer` agent for a pragmatic se
    - **Zero modifications, zero new findings:** Print `Senior review passed -- no changes to report.` Proceed to Step 3.9.
    <!-- SYNC: The apply-fixes procedure below (REMOVE/DOWNGRADE/REWRITE/PROMOTE/ADD actions + recalculation steps) is a superset of the procedure in Step 3.5 and skills/report-check/SKILL.md Step 4. PROMOTE, ADD, and the move to `## Notes` are unique to Step 3.75. Keep the shared actions (REMOVE/DOWNGRADE/REWRITE) and recalculation steps in sync across all three locations. -->
    - **Modifications or new findings:** Apply the recommended actions:
-     - REMOVE: Delete the finding from the report.
+     - REMOVE: Delete the finding from the report. A REMOVE on a finding that carries `Verification: confirmed` is applied only when its `Evidence:` quotes a command output or a code line that contradicts the evidence on that line; otherwise the finding stays unchanged and the objection goes in one line under `## Quality Check Notes`, created just before `## Verdict` when absent.
      - DOWNGRADE: Change the finding's severity and move it to the correct section.
      - REWRITE: Replace the finding's recommendation text with the corrected version. It changes only the recommendation text, so the finding keeps its `Verification:` line.
      - PROMOTE: Upgrade the finding's severity and move it to the correct section. The senior-reviewer must provide justification for promotion.
@@ -651,8 +652,9 @@ After the quality check, dispatch the `senior-reviewer` agent for a pragmatic se
      - Severity section contents (move promoted/downgraded findings, remove deleted ones, insert added ones)
      - Recommended Fix Order table (update entries for promoted/downgraded findings, add entries for new findings, remove deleted ones)
      - Verdict line (recompute based on remaining finding severities)
-   - Rules unique to this step, applied with the actions above: an ADD lands in `## Findings` only when it passes the Step 3 item 4a question, and otherwise becomes a note; a PROMOTE moves a note into `## Findings` only when its justification names one of the item 4a categories; a REMOVE whose justification says the finding is real but minor moves it to `## Notes` instead of deleting it. On a re-review, where there is no `## Notes`, a finding that would become a note goes to `## Filtered Findings` as `minor (re-review)`. After any of these, update the `Notes` field in `## Review Context`.
-   - Print: `Senior review: {N} modifications, {M} new findings.`
+   - Rules unique to this step, applied with the actions above: an ADD lands in `## Findings` only when it passes the Step 3 item 4a question, and otherwise becomes a note; a PROMOTE moves a note into `## Findings` only when its justification names one of the item 4a categories; a REMOVE whose justification says the finding is real but minor moves it to `## Notes` instead of deleting it, a confirmed finding included and with no counter-evidence, because calling a defect minor does not dispute it. A finding that leaves `## Findings` here also loses its line under `## Quality Check Notes`. On a re-review, where there is no `## Notes`, a finding that would become a note goes to `## Filtered Findings` as `minor (re-review)`. After any of these, update the `Notes` field in `## Review Context`.
+   - Print: `Senior review: {N} modifications, {M} new findings.` N counts only the actions applied.
+   - When an objection was not applied, print: `Kept {K} findings the senior review wanted to remove. They had been confirmed against the code, and it gave no evidence that they are wrong. Its objections are listed near the end of the report.`
 
 3. **Senior Assessment section.** If the senior-reviewer produced an overall assessment, insert a `## Senior Assessment` section in the report after `## Findings` and before `## Recommended Fix Order`. This section contains the team lead's summary and any meta-review observations. Omit this section if the senior-reviewer returned no assessment text.
 

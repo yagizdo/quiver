@@ -29,7 +29,7 @@
 16b. Extracting a component that is not the whole screen still records the enclosing screen frame in `figma_frame_size`, not the component's own box.
 17. Every applicable node spec carries `Fit:`, `Content:`, and `Route:` lines.
 18. The plan carries an `### Assets` section naming every exported file.
-19. Step 10 reads the plan back, verifies the assets exist, dispatches `quiver:plan-reviewer` exactly once, applies its findings, and offers the three-button handoff via `AskUserQuestion`.
+19. Step 10 reads the plan back, verifies the assets exist, dispatches `quiver:plan-reviewer` exactly once, applies the findings the plan does not contradict, prints one line for each it leaves out, and offers the three-button handoff via `AskUserQuestion`.
 20. `/quiver:design --auto` still asks every plan-time question -- file, nodes, unmapped tokens, build preferences, overwrite -- and the `--auto` token never reaches Step 3's node-ID resolution.
 21. `/quiver:design --auto` skips Step 10's handoff question entirely, prints `> Building.`, and invokes `design-build` with the plan path and `--auto` in the same run.
 22. Picking "Build it now" in the interactive handoff invokes `design-build` without `--auto`, so the build keeps its own prompts.

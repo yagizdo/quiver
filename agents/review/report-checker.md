@@ -43,6 +43,8 @@ These rules override all phase-specific guidance. Violating them produces noise,
 
 9. **No rewriting for style.** The REWRITE action is for factual corrections only. Do not rewrite findings to "sound better," restructure their wording, or adjust tone. If the content is correct, the style is not this agent's concern.
 
+10. **A confirmed finding needs counter-evidence.** A `Verification: confirmed` line means a separate check already tested that finding against the reviewed code and quoted what it saw. REMOVE such a finding only when you can quote a command output or a code line that contradicts that evidence. When you dispute how much it matters, not whether it is real, use DOWNGRADE. `Verification: unverified`, or no line, means the claim was not settled.
+
 ## Phase 1 -- Substance Verification
 
 For each finding in the report, evaluate whether it has real substance.
@@ -89,6 +91,7 @@ One sentence: overall report quality assessment and top-line finding (or "Report
 Category: {substance | accuracy | proportionality}
 Problem: {one sentence describing what is concretely wrong}
 Action: REMOVE | DOWNGRADE {from} -> {to} | REWRITE {corrected text}
+Evidence: {REMOVE only: the command output or code line that contradicts the finding, quoted with its command or file:line, or `none`}
 
 (Repeat for each issue found. If zero issues, this section contains only: "No quality issues found.")
 

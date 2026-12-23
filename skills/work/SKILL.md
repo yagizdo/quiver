@@ -369,5 +369,5 @@ This summary ends `/work`. It does not end the turn when another skill loaded `/
 - **Don't** spawn subagents for 1-2 task plans -- the overhead exceeds the benefit. Use sequential execution.
 - **Don't** skip dependency resolution -- check both explicit `blockedBy` and file overlap before dispatching parallel agents; stop dispatching dependent tasks when a dependency fails.
 - **Don't** attempt automatic merge conflict resolution -- report conflicts to the user and stop.
-- **Don't** answer a blocker, a plan contradiction, a Critical finding, or a merge conflict on the user's behalf in auto mode -- auto covers the routine gates named at the top and nothing else.
+- **Don't** answer a blocker, a plan contradiction, a Critical finding, or a merge conflict on the user's behalf in auto mode -- auto covers the routine gates named at the top and nothing else. A blocker the brief or the plan already settles is not the user's to answer: `skills/work/orchestrator.md` dispatches that task once more, with or without the flag.
 - **Don't** extend the three-attempt fix budget on your own, in either mode. A loop that grants itself more attempts has no cap.
