@@ -225,7 +225,7 @@ Before shipping, verify the work meets standards.
 
 #### 4a -- Core checks (always run)
 
-1. **Tests pass.** Run the test command resolved in Phase 2.5 and quote the evidence line from this run -- exit code and the runner's summary line, per the `## Evidence Rule` section of `skills/verification/SKILL.md`. A claim without that line is not a pass. When a full pass from earlier in this run still stands under `### Reusing a pass` of that file, quote it instead of running the command again: the Post-Merge Validation pass after orchestration, or the last task's pass on the sequential path. After a new run that passes, record its tree id; 4e compares against it, and so does `/ship`. When the command resolved to `none`, this item is a WARNING, not a block: print `Tests: skipped -- <reason>` here and again in the 5d summary.
+1. **Tests pass.** Run the test command resolved in Phase 2.5 and quote the evidence line from this run -- exit code and the runner's summary line, per the `## Evidence Rule` section of `skills/verification/SKILL.md`. A claim without that line is not a pass. When a full pass from earlier in this run still stands under `### Reusing a pass` of that file, quote it instead of running the command again, in the line format that section ends with, `(quoted from the run <when>; ...)` included: the Post-Merge Validation pass after orchestration, or the last task's pass on the sequential path. After a new run that passes, record its tree id; 4e compares against it, and so does `/ship`. When the command resolved to `none`, this item is a WARNING, not a block: print `Tests: skipped -- <reason>` here and again in the 5d summary.
 2. **Linting passes.** Run the project's lint command if one exists.
 3. **All TodoWrite tasks marked completed.** No tasks left in progress.
 4. **Code follows existing patterns.** No new conventions introduced unless the plan explicitly called for them.
@@ -311,7 +311,7 @@ Check whether files changed after the pass 4a printed: a lint command that fixed
 
 If there are uncommitted changes after Phase 4, stage the relevant files (specific files only -- never `git add .`) then invoke the `commit` skill. If the user cancels, do not re-ask or proceed to 5b. In auto mode, commit directly instead of delegating to the prompt, writing the message by the same `# Commit Message Generation` section of `skills/commit/SKILL.md` that Phase 3 commits under.
 
-When a commit hook changed files during that commit, the tested code is not the committed code: run the resolved test command once more and print the new evidence line. A failure goes back to 4a.
+When a commit hook changed files during that commit, the tested code is not the committed code: run the resolved test command once more, print the new evidence line, and record its tree id. A failure goes back to 4a.
 
 #### 5b -- Create PR
 
