@@ -175,9 +175,9 @@ The `Agent` tool for spawning subagents is Claude Code-specific.
 
 **Replacement:** Use `@agentname` mentions to invoke subagents. Multi-agent orchestration (like `/review`) uses OpenCode's `task` tool for sequential subagent dispatch instead of parallel Claude Code subagents.
 
-### 3. Session hooks (PreCompact, SessionStart)
+### 3. Session hooks (PreCompact, PostCompact, SessionStart)
 
-PreCompact and SessionStart hooks do not fire in OpenCode.
+PreCompact, PostCompact and SessionStart hooks do not fire in OpenCode.
 
 **Replacement:** The Quiver OpenCode plugin hooks into `experimental.session.compacting` to inject handover context. Trigger manual handover creation with `/handover` at natural breakpoints or before ending a session.
 

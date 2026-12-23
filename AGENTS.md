@@ -14,11 +14,11 @@ Read `CONTRIBUTING.md` before changing anything. `CLAUDE.md` has the architectur
 
 - `.claude-plugin/plugin.json` -- Plugin manifest (name, version, skill/agent registration).
 - `.claude-plugin/marketplace.json` -- Marketplace listing metadata (keywords, tags, category).
-- `hooks/hooks.json` -- Hook event registration: PreToolUse (`pre-tool-use-guard.sh`, classifies a Bash command as deny/ask/silence), PreCompact (`pre-compact-handover.sh`, saves a handover), SessionStart (`session-start-auto-dispatch.sh`, emits the skill routing block).
-- `hooks/scripts/pre-compact-handover.sh` -- PreCompact hook implementation; uses `claude -p` for summarization.
+- `hooks/hooks.json` -- Hook event registration: PreToolUse (`pre-tool-use-guard.sh`, classifies a Bash command as deny/ask/silence), PreCompact (`pre-compact-handover.sh`, shapes the compaction summary), PostCompact (`post-compact-handover.sh`, saves it as a handover), SessionStart (`session-start-auto-dispatch.sh`, emits the skill routing block).
+- `hooks/scripts/post-compact-handover.sh` -- PostCompact hook; writes `compact_summary` to `.claude/handovers/` and keeps the 3 newest. No model call.
 - `skills/handover/SKILL.md` -- the 8 handover headings sit under a `SYNC:` comment that points at the hook script.
 - `hooks/scripts/pre-compact-handover.sh` -- the same 8 headings inside `PROMPT_PREFIX`, under a `SYNC:` comment that points back. `tests/hooks/test-handover-sync-contract.sh` fails when the two lists differ.
-- `skills/local-files/SKILL.md` -- the rule that keeps `.claude/plans/`, `.claude/reports/`, `.claude/specs/`, `.claude/handovers/`, `.claude/work/`, and `.claude/ship/` out of git through `.git/info/exclude`. `hooks/scripts/pre-compact-handover.sh` carries its one bash copy. `tests/skills/test-local-files-contract.sh` checks that each writer on its list names the rule; `tests/hooks/test-handover-local-exclude.sh` runs the hook's copy.
+- `skills/local-files/SKILL.md` -- the rule that keeps `.claude/plans/`, `.claude/reports/`, `.claude/specs/`, `.claude/handovers/`, `.claude/work/`, and `.claude/ship/` out of git through `.git/info/exclude`. `hooks/scripts/post-compact-handover.sh` carries its one bash copy. `tests/skills/test-local-files-contract.sh` checks that each writer on its list names the rule; `tests/hooks/test-handover-local-exclude.sh` runs the hook's copy.
 
 ## Change safety rules
 
@@ -26,7 +26,6 @@ Read `CONTRIBUTING.md` before changing anything. `CLAUDE.md` has the architectur
 
 ## Known gotchas
 
-- The PreCompact hook pipes transcript + prompt to `claude -p` via stdin to avoid `ARG_MAX` limits -- do not refactor to use command-line arguments.
-- Hook timeout is 180 seconds (`hooks.json`), but the inner `claude -p` call has a `timeout 150` -- the 30-second gap prevents zombie processes.
+- The automatic handover is Claude Code only: Codex and Cursor send no summary to a compaction hook.
 - `ls -1r` in the prune loop relies on filenames being timestamps for correct sort order -- non-timestamp filenames will break pruning.
-- The hook silently exits 0 on any failure (missing transcript, empty claude output) -- check handover directory contents to verify it actually ran.
+- The hook silently exits 0 on any failure (no `compact_summary` in the event, a failed write) -- check handover directory contents to verify it actually ran.

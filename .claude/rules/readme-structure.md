@@ -1,7 +1,5 @@
 # README Structure Template
 
-Reference: https://github.com/EveryInc/compound-engineering-plugin/tree/main/plugins/compound-engineering
-
 ## Structure Order
 
 1. **Title + one-liner** — what the plugin does in one sentence

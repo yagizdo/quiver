@@ -134,12 +134,12 @@ PROMPT_EOF
 
 ## Phase 3 -- Invoke Codex
 
-Run `codex exec` with the canonical cookbook flags. Do NOT pass `--model` -- the user's local codex configuration (`~/.codex/config.toml` or CLI default) decides which model is used. Forcing a specific model breaks for users whose plan or auth method does not have access to that model (e.g., a free ChatGPT plan rejects `gpt-5.2-codex` with HTTP 400). Whatever model the user has selected locally is the right one for this run. Use `timeout 300` (5 minutes) -- review-style runs typically complete in 60-180 seconds; 300s catches genuine hangs without burning tokens on a stuck process.
+Run `codex exec` with the canonical cookbook flags. Do NOT pass `--model` -- the user's local codex configuration (`~/.codex/config.toml` or CLI default) decides which model is used. Forcing a specific model breaks for users whose plan or auth method does not have access to that model (e.g., a free ChatGPT plan rejects `gpt-5.2-codex` with HTTP 400). Whatever model the user has selected locally is the right one for this run. Set the Bash tool's own `timeout` parameter to 300000 ms (5 minutes) for this call; macOS has no `timeout` command. Review-style runs typically complete in 60-180 seconds, so 300 s is the whole budget for the run.
 
 Pass `-C "$PWD"` so Codex's working root matches the repo the orchestrator is reviewing. Without this, Codex inherits an unspecified cwd and synthesizes guesses when asked for file paths, which is the root cause of phantom-citation findings.
 
 ```bash
-timeout 300 codex exec \
+codex exec \
   -C "$PWD" \
   --sandbox read-only \
   --skip-git-repo-check \
@@ -156,6 +156,11 @@ Filter the known noisy stderr line that codex-plugin-cc also strips, then forwar
 ```bash
 grep -v 'WARNING: proceeding, even though we could not update PATH' "$STDERR_FILE" >&2 || true
 ```
+
+A Bash timeout does not stop Codex: the command moves to the background, keeps running, and `EXIT` is never set. The result then says it was moved to the background and gives a task ID.
+
+- Moved at the 300000 ms limit: stop it with `TaskStop` and that ID, report `timed out after 300 s` through Failure Handling, and do not read `$RESULT_FILE`.
+- Moved earlier (a background subagent's command can move after 180 s): wait with `until [ -s "$RESULT_FILE" ]; do sleep 10; done` and a Bash `timeout` of 120000 ms. If the file gets content, continue to Phase 4. If the wait itself is moved to the background, stop both tasks with `TaskStop` and report `timed out after 300 s`.
 
 If `EXIT` is non-zero, fall through to Failure Handling. Otherwise read `$RESULT_FILE` for Phase 4.
 
