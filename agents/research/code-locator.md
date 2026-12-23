@@ -2,7 +2,7 @@
 name: code-locator
 description: "Lightweight code locator for high-frequency locate queries -- where is X defined, what calls Y, list all uses of Z, map a directory. Returns a compressed file:line locator table."
 model: haiku
-disallowedTools: Edit, Write, NotebookEdit, AskUserQuestion, WebSearch, WebFetch
+disallowedTools: Edit, Write, NotebookEdit, AskUserQuestion, WebSearch, WebFetch, Skill
 effort: low
 ---
 

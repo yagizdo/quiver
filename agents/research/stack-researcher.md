@@ -2,7 +2,7 @@
 name: stack-researcher
 description: "Answers a numbered list of open technical questions before any code exists -- a runtime default, what a platform command prints, whether a library fits the stack -- and returns each answer with a quoted, versioned source or a status saying what is still open. Dispatched by skills that pass it that question list. Unlike best-practices-researcher, which checks existing code against current docs, it researches choices the code has not made yet."
 model: inherit
-disallowedTools: Edit, Write, NotebookEdit, AskUserQuestion
+disallowedTools: Edit, Write, NotebookEdit, AskUserQuestion, Skill
 effort: medium
 ---
 

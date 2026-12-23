@@ -2,7 +2,7 @@
 name: codex-code-reviewer
 description: Transport adapter that runs the OpenAI Codex CLI to perform code review on the orchestrator-provided diff and emits Codex's structured findings verbatim. Does not review or interpret; relays only.
 model: inherit
-disallowedTools: AskUserQuestion, WebSearch, WebFetch
+disallowedTools: AskUserQuestion, WebSearch, WebFetch, Skill
 effort: medium
 ---
 

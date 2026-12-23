@@ -6,7 +6,7 @@ For skill authoring rules, see `skill-rules.md`. For review-agent discipline, se
 
 **Scope:** The contract is enforced at runtime on Claude Code only. `.cursor-plugin/plugin.json` registers all 22 agents -- parity with the Claude manifest is asserted by `tests/manifests/test-manifest-parity.sh` -- and `.codex-plugin/plugin.json` registers none, so on that CLI the `disallowedTools` and `effort` fields are documentation rather than enforcement. This is a coverage limitation of the overlays, not a violation of the contract -- the same values ship to every CLI, and no overlay forks them. The verifier checks text, not behavior: it proves the frontmatter matches the assignment, not that the runtime honored it. Behavioral confirmation is a manual `/quiver:review --deep` transcript read.
 
-The verifier runs in CI. `.github/workflows/tests.yml` calls `tests/run-all.sh` on every pull request and on every push to `master`, and the runner discovers this test along with the rest of `tests/`. It also stays directly invocable on its own: `bash tests/agents/test-capability-profile-contract.sh`. The deferral to sub-project B's hook layer is resolved -- CI is the enforcement point, and no PostToolUse hook is needed for it.
+The verifier runs in CI. `.github/workflows/tests.yml` calls `tests/run-all.sh` on every pull request and on every push to `master`, and the runner discovers this test along with the rest of `tests/`. It also stays directly invocable on its own: `bash tests/agents/test-capability-profile-contract.sh`. CI is the enforcement point; no PostToolUse hook is needed for it.
 
 ---
 
@@ -40,10 +40,10 @@ Measured on Claude Code 2.1.233: `claude plugin validate ./ --strict` does not i
 
 | Profile | Canonical `disallowedTools` |
 |---------|------------------------------|
-| `read-only` | `Edit, Write, NotebookEdit, AskUserQuestion, WebSearch, WebFetch` |
-| `read-only-web` | `Edit, Write, NotebookEdit, AskUserQuestion` |
-| `adapter` | `AskUserQuestion, WebSearch, WebFetch` |
-| `worktree-write` | `AskUserQuestion, WebSearch, WebFetch` |
+| `read-only` | `Edit, Write, NotebookEdit, AskUserQuestion, WebSearch, WebFetch, Skill` |
+| `read-only-web` | `Edit, Write, NotebookEdit, AskUserQuestion, Skill` |
+| `adapter` | `AskUserQuestion, WebSearch, WebFetch, Skill` |
+| `worktree-write` | `AskUserQuestion, WebSearch, WebFetch, Skill` |
 
 `read-only` reads code and git history and emits findings. It has no reason to modify files, prompt the user from a subagent, or reach the network. context7 and codegraph stay available because they are MCP tools, not web tools, and CP4 keeps them out of every denylist.
 
@@ -93,3 +93,7 @@ Effort tiers: `low` = mechanical lookup or single-pass parsing with no hypothesi
 **LC1. `Agent` is deliberately in no denylist.**
 Every profile leaves the `Agent` tool available, so a subagent can spawn subagents of its own (measured on Claude Code 2.1.258: depth 3 below main, 20 concurrent per session). The obvious hardening is to add `Agent` to `read-only`, on the theory that a deep-mode review of ten agents each fanning out would hit the concurrency cap and multiply cost. Measured 2026-09-06 across 109 review-agent transcripts in the maintainer's local session logs: 3 calls to `Agent`, all inside one review of the 31-file capability-contract change, each a single spawn of `claude-code-guide` to verify agent frontmatter semantics against the official docs. No reviewer spawned a reviewer, no run touched the cap, and the worst observed concurrency was 13. The shape is a route around the profile's web denial, not a fan-out, and it appeared only because the code under review was Claude Code plugin configuration -- a case context7 does not cover and a normal project never presents. Those three spawns produced verified citations where the alternative was a guess, which is what RA8 asks for. Denying `Agent` would also reach every `read-only` member at once, closing legitimate delegation such as `code-navigator` handing a locate query to `code-locator`, for a problem measured at zero.
 *Prevention:* Do not add `Agent` to a profile on the fan-out argument without a new measurement. Re-open this when a review transcript shows a reviewer spawning more than one subagent, a reviewer spawning another review agent, or the string `Concurrent subagent limit reached`. The measurement is a grep for `"name":"Agent"` over the `agent-*.jsonl` files in the project's transcript directory, split by whether the file's first message carries a `## Diff Manifest`. Add `LC2`, `LC3`, ... as issues surface, following the `*Prevention:*` format used in the other rules files.
+
+**LC2. `Skill` is denied in every profile.**
+Each agent started with a list of every installed skill, about 9,500 first-turn tokens on Opus 5.6 on a machine with about 130 skills (one `/quiver:review` run compared with two before the change, Claude Code 2.1.355, 2026-12-23), and Quiver agents called `Skill` 0 times in 298 recorded runs. Denying the tool removes the list. A file read of a `SKILL.md` is not a `Skill` call and still works. The saving follows the number of installed skills, so it is small on a plain install.
+*Prevention:* Reopen this when an agent needs to invoke a skill. Give that agent its own profile without `Skill`; do not drop it from a shared profile.

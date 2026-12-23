@@ -250,7 +250,10 @@ Re-review detection: if you run `/quiver:review` again on the same branch after 
 
 ## Agents
 
-Review, research, and debug agents run with the `Edit`, `Write`, `NotebookEdit`,
+No agent can use the `Skill` tool. None of them needs to call a skill, and without
+the tool the list of your installed skills stays out of their context.
+
+Review, research, and debug agents also run with the `Edit`, `Write`, `NotebookEdit`,
 `WebSearch`, and `WebFetch` tools denied -- they are built to read your code and
 report findings, not to change it. `Bash` stays enabled because these agents need
 `git diff`, `git log`, and `git blame`, so the denial is a guardrail against
