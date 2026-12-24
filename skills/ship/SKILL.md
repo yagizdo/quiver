@@ -358,6 +358,8 @@ Otherwise run it via the Bash tool and quote one evidence line per the Evidence 
 
 When `test_command` is `none`: print `Tests: skipped -- <reason>`.
 
+When `/work` finished earlier in this same run, quote its last full pass (from its Phase 4 or 5a) instead of running the command, if `### Reusing a pass` in `skills/verification/SKILL.md` allows it: `test_command` has the same text as the command `/work` ran, and no project file changed since. Ignored files that the Build step above wrote do not count as a change here; otherwise a project with a build could never quote. `--verify` and a phase resumed at this stage never quote an earlier pass; they run the command.
+
 Otherwise run it via the Bash tool and quote one evidence line per the same Evidence Rule. A run whose summary line shows zero tests executed is `skipped: <reason>`, never `pass` -- cross-cutting rule 1 of that file.
 
 ### Smoke
