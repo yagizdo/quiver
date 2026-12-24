@@ -126,7 +126,8 @@ Without a screenshot, skip this section and do not ask for one.
   plan may still point at that file.
 
 When there is no such image, it cannot be written or opened, or the node is
-longer than 2576 Figma px on either side (too small to read once scaled), print
+longer on either side than 2576 Figma px (1568 on models older than Claude 4.7),
+which is too small to read once scaled, print
 `> There is no readable design image for {node name}, so only values are compared and your screenshot is not used.`
 and go on as if no screenshot was given.
 
@@ -254,7 +255,7 @@ Then, only when they have entries:
 `> {node name} matches the design on every compared field.` and stop. Do not
 manufacture a Low finding to show the run did something. When the screenshot list
 has entries, that sentence would be wrong: print the list, then
-`> No difference for {node name} traces to the code. Check the {K} item(s) above in the running app.`
+`> This run has nothing to fix in {node name}. Check the {K} screenshot item(s) above in the running app.`
 and stop.
 
 ## Step 5 -- Fix What the User Picks

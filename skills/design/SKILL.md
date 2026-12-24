@@ -597,10 +597,11 @@ one in-scope node, at most 8, largest `Box:` area first. Take the path from that
 `Reference:` line and open nothing else in the asset directory: it also holds exported
 icons and photos, and images of earlier runs.
 
-Do not open an image whose node is longer than 2576 Figma px on either side. Read scales an
-image to 2576 px on its long edge, so below that size small text cannot be read, and a
-check that found nothing there checked nothing. Count it as not opened, together with a
-file that is missing or fails to open and every image past the eighth.
+Do not open an image whose node is longer on either side than the long edge Read scales
+images to: 2576 Figma px on Claude 4.7 and later, 1568 on older models. Past that length the
+image holds less than one pixel per Figma px, small text cannot be read, and a check that
+found nothing there checked nothing. Count it as not opened, together with a file that is
+missing or fails to open and every image past the eighth.
 
 For each opened image, list what it shows that the in-scope Node Specs lack or contradict:
 a text string, the order of elements, a missing element, a color family. These are not
