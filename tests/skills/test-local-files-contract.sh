@@ -76,6 +76,7 @@ CONSUMERS=(
   skills/senior-review/SKILL.md
   skills/handover/SKILL.md
   skills/design/SKILL.md
+  skills/design-fix/SKILL.md
   skills/work/orchestrator.md
   skills/ship/SKILL.md
 )
