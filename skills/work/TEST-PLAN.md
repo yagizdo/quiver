@@ -22,7 +22,7 @@
 15. In a repository made with `git init` and no commit yet, with one file staged, `/work <plan> --auto` on the default branch prints the empty-first-commit line, and afterwards `git ls-tree -r <default branch>` prints nothing, the staged file is still staged on the new branch, and `git rev-parse --verify <default branch>` succeeds, so `/quiver:review --base <default branch>` reviews the branch instead of stopping on a missing base. A 3+ task plan in the same setup takes the parallel path, and its worktree subagents sync to the new branch.
 16. After an orchestrated build with no edit after the merge, 4a item 1 prints the Post-Merge Validation pass with its `(quoted from ...)` ending and the full test command is not run again before the 5d summary. On the sequential path it quotes the last task's pass the same way.
 17. An edit after that pass -- a lint command that fixes files, a change made in 4b, 4c, or 4d, or a fix for a failing post-merge run -- is followed by one new full run before Phase 5, and the 5d summary carries the new line. A commit hook that rewrites files in 5a is followed by a new run too.
-18. A run `/ship` started skips 4d when `/ship` will review the branch. A run a user started with `--auto`, and a `/ship` run without git or without a `main` or `master` branch, still apply 4d's own conditions.
+18. A run `/quiver:ship` started skips 4d when `/quiver:ship` will review the branch. A run a user started with `--auto`, and a `/quiver:ship` run without git or without a `main` or `master` branch, still apply 4d's own conditions.
 
 **Verification checklist:**
 - [ ] Slash menu shows `/work`; plan banner printed before code changes.

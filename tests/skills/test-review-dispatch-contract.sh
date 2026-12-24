@@ -134,8 +134,8 @@ canonical_norm() {
 #
 # Rows are matched on the bullet form the gate prose actually uses -- "- **" followed
 # immediately by a backticked agent name. A bare backtick scan would also collect
-# SCRIPT, CODE, CONFIG-APP, $ARGUMENTS, --with-codex, wc -l, command -v codex and
-# quiver:{name}. The "- **Future agents**:" bullet has no backtick after "- **" and is
+# SCRIPT, CODE, CONFIG-APP and quiver:{name}. The "- **Future agents**:" bullet has no
+# backtick after "- **" and is
 # excluded by the same anchor, as are the args-payload bullets, which open with a
 # backticked field name rather than with "**".
 #
@@ -148,11 +148,9 @@ canonical_norm() {
 # passes it against a canonical SCRIPT, CODE, which is the false pass this test exists
 # to prevent.
 #
-# A gate clause that names no class at all is a PRECONDITION: codex-code-reviewer's
-# bullet contains the word "contains" but its three conditions read state no manifest
-# carries. That mapping is not a special case for one agent -- a class-gated bullet
-# that lost every class token also lands here, and then fails against its canonical
-# class list, which is the intended loud failure.
+# A gate clause that names no class at all is UNPARSED: a class-gated bullet that lost
+# every class token lands here, and then fails against its canonical class list, which
+# is the intended loud failure.
 #
 # Each agent is stated twice in the region, once in the fast block and once in the deep
 # block. Identical (agent, gate) pairs are deduped; a disagreeing pair survives as a
@@ -193,7 +191,7 @@ skill_norm() {
         if (index(clause, "`CODE`") > 0) gate = gate "CODE,"
         if (index(clause, "`CONFIG-APP`") > 0) gate = gate "CONFIG-APP,"
         sub(/,$/, "", gate)
-        if (gate == "") gate = "PRECONDITION"
+        if (gate == "") gate = "UNPARSED"
       } else {
         gate = "UNPARSED"
       }

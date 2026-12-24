@@ -16,7 +16,6 @@
     "./agents/review/logic-reviewer.md",
     "./agents/review/test-reviewer.md",
     "./agents/review/stress-tester.md",
-    "./agents/review/codex-code-reviewer.md",
     "./agents/review/report-checker.md",
     "./agents/review/senior-reviewer.md",
     "./agents/review/finding-verifier.md",

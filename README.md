@@ -13,7 +13,7 @@ Quiver is a development lifecycle plugin for Claude Code, Codex, Cursor and Open
   - [Building Something](#building-something)
   - [How /work runs a large plan](#how-work-runs-a-large-plan)
   - [Building a Whole Project](#building-a-whole-project)
-  - [How /ship runs a project](#how-ship-runs-a-project)
+  - [How /quiver:ship runs a project](#how-quivership-runs-a-project)
   - [Implementing a Design](#implementing-a-design)
   - [Reviewing Code](#reviewing-code)
   - [Fixing a Bug](#fixing-a-bug)
@@ -99,7 +99,7 @@ The script symlinks Quiver into every runtime it detects, and prints the install
 |-----------|-------|
 | Hooks | 4 |
 | Skills | 22 |
-| Agents | 22 |
+| Agents | 21 |
 
 ## What Do I Use?
 
@@ -128,11 +128,11 @@ After the last group merges, the resolved test command runs once on the combined
 
 | Situation | Command | What happens |
 |-----------|---------|--------------|
-| I want to build a project from a description without touching it myself | `/ship "<description>"` | Asks one batch of project questions, proposes a split into phases, and on your approval saves a roadmap and one file per phase under `.claude/ship/`, then builds the phases in order, each one starting when the one before it finishes |
-| The phases are saved, build the next one | `/ship` | Runs the next phase end to end and goes on to the one after it: its questions, research, a spec and a plan written without approval prompts, the build through `/work --auto`, a build, test, and smoke check, `/quiver:review`, an automatic fix of the problems the review confirmed, and a plain-language report |
-| Run a specific phase, or re-check one | `/ship <phase-id>`, `/ship --verify` | Starts or continues that phase, including one that stopped; `--verify` runs the build, test, and smoke checks again |
+| I want to build a project from a description without touching it myself | `/quiver:ship "<description>"` | Asks one batch of project questions, proposes a split into phases, and on your approval saves a roadmap and one file per phase under `.claude/ship/`, then builds the phases in order, each one starting when the one before it finishes |
+| The phases are saved, build the next one | `/quiver:ship` | Runs the next phase end to end and goes on to the one after it: its questions, research, a spec and a plan written without approval prompts, the build through `/work --auto`, a build, test, and smoke check, `/quiver:review`, an automatic fix of the problems the review confirmed, and a plain-language report |
+| Run a specific phase, or re-check one | `/quiver:ship <phase-id>`, `/quiver:ship --verify` | Starts or continues that phase, including one that stopped; `--verify` runs the build, test, and smoke checks again |
 
-### How /ship runs a project
+### How /quiver:ship runs a project
 
 State lives in `.claude/ship/`:
 
@@ -140,11 +140,11 @@ State lives in `.claude/ship/`:
 - `decisions.md` collects the numbered project decisions, so a later phase reads them instead of asking again.
 - `phases/<id>-<slug>.md` holds one phase: its goal, scope, and done criteria, the answers you gave, where it stopped, the paths to its spec, plan, and review report, the check results, and its final report.
 
-Every step of a phase is saved to its file before the next one starts. After `/clear`, or in a new session, `/ship` picks up where the last run stopped. When a phase's plan is large or the session is already full, `/ship` suggests moving to a fresh session before the code is written; everything is saved, so `/clear` then `/ship` continues it.
+Every step of a phase is saved to its file before the next one starts. After `/clear`, or in a new session, `/quiver:ship` picks up where the last run stopped. When a phase's plan is large or the session is already full, `/quiver:ship` suggests moving to a fresh session before the code is written; everything is saved, so `/clear` then `/quiver:ship` continues it.
 
-After the build and the checks, `/ship` runs `/quiver:review` on the branch. Each problem the review confirms against the code is fixed in one more `/work` round, and the branch is built, tested, and reviewed once more. A Critical problem, or a fix that would change behavior the phase spec defines, stops for your choice: fix it, leave it listed as open, or stop the phase. Problems the review could not confirm are listed in the report, not fixed.
+After the build and the checks, `/quiver:ship` runs `/quiver:review` on the branch. Each problem the review confirms against the code is fixed in one more `/work` round, and the branch is built, tested, and reviewed once more. A Critical problem, or a fix that would change behavior the phase spec defines, stops for your choice: fix it, leave it listed as open, or stop the phase. Problems the review could not confirm are listed in the report, not fixed.
 
-`/ship` commits through `/work` but never pushes and never opens a pull request. The final report names `/quiver:create-pr` when you are ready.
+`/quiver:ship` commits through `/work` but never pushes and never opens a pull request. The final report names `/quiver:create-pr` when you are ready.
 
 ### Implementing a Design
 
@@ -197,7 +197,7 @@ After the build and the checks, `/ship` runs `/quiver:review` on the branch. Eac
 /quiver:review <PR-URL>           # review a pull request by URL
 ```
 
-Pass `--comment-pr` to post the report as a PR comment. Use `--deep --with-codex` for cross-model coverage (requires `codex` CLI).
+Pass `--comment-pr` to post the report as a PR comment.
 
 Every review, fast or deep, checks each finding against the code before it saves the report. A finding the code rules out moves to the report's Filtered Findings section with the evidence that ruled it out: file lines, command output, or a recorded project decision. Each remaining finding is marked confirmed, with its evidence, or not checked, with the reason. A branch review runs the project's tests for this only when you pass `--run-checks`, because the branch checked out may be someone else's; a review of uncommitted changes runs them without the flag, and a pull request link never runs them. A review can also be started by another skill or by a plain request such as "review my changes".
 
@@ -258,11 +258,10 @@ Review, research, and debug agents also run with the `Edit`, `Write`, `NotebookE
 report findings, not to change it. `Bash` stays enabled because these agents need
 `git diff`, `git log`, and `git blame`, so the denial is a guardrail against
 accidental edits rather than a sandbox: a shell command can still write a file or
-reach the network. Four agents carry a narrower denylist: `best-practices-researcher`
+reach the network. Three agents carry a narrower denylist: `best-practices-researcher`
 keeps web access so it can check library versions against upstream release notes,
 `stack-researcher` keeps it because it answers open questions from current docs
-and package registries, `codex-code-reviewer` can write because it persists
-the raw output of the external reviewer it wraps, and `finding-verifier` can write
+and package registries, and `finding-verifier` can write
 inside its own git worktree so it can run a scratch check against a review finding,
 then undoes every edit before it returns.
 
@@ -280,7 +279,6 @@ then undoes every edit before it returns.
 | `security-audit` (`quiver:security-audit`) | Concrete exploit paths for web, API, and mobile surfaces |
 | `test-reviewer` (`quiver:test-reviewer`) | Tests that pass without proving the code works |
 | `developer-experience-auditor` (`quiver:developer-experience-auditor`) | Confusing error messages, hidden debugging paths, brittle UX for humans and agents |
-| `codex-code-reviewer` (`quiver:codex-code-reviewer`) | Cross-model code review via the OpenAI Codex CLI; dispatched only when `--with-codex` is passed and the `codex` CLI is installed. Uses whatever model your local codex is configured for: Quiver does not override `--model` |
 | `report-checker` (`quiver:report-checker`) | Independent quality auditor for review reports -- detects noise, false positives, overkill, and findings that exist to appear thorough |
 | `senior-reviewer` (`quiver:senior-reviewer`) | Language-aware senior developer review -- evaluates code through a pragmatic team lead lens with optional meta-review of other agents' findings in the pipeline |
 | `finding-verifier` (`quiver:finding-verifier`) | Checks one review finding against the code and returns it confirmed, refuted, or unverifiable, with the command output or file lines that settled it |

@@ -121,7 +121,7 @@ echo "=== 4. The local-files table names ship's directory ==="
 
 if [ ! -f "$LOCAL" ]; then
   fail "skills/local-files/SKILL.md not found at $LOCAL"
-elif grep -qE '^\| `\.claude/ship/` \| .*`/ship`' "$LOCAL"; then
+elif grep -qE '^\| `\.claude/ship/` \| .*`/quiver:ship`' "$LOCAL"; then
   pass "skills/local-files/SKILL.md lists .claude/ship/ as written by /ship"
 else
   fail "skills/local-files/SKILL.md has no '.claude/ship/' row naming /ship"
@@ -150,12 +150,12 @@ echo "=== 5a. Ship goes on to the first phase and to each next one ==="
 for s in 'Starting phase <id> -- <name>.' 'Starting phase <next id> -- <name>.'; do
   assert_in "$SHIP" "$s" "ship prints '$s' and keeps going"
 done
-if [ "$(grep -cF -- '`## Step 1 -- Route` as a bare `/ship`' "$SHIP")" -eq 2 ]; then
+if [ "$(grep -cF -- '`## Step 1 -- Route` as a bare `/quiver:ship`' "$SHIP")" -eq 2 ]; then
   pass "Init 4 and the done stage both re-enter Step 1 as a bare /ship"
 else
-  fail "Init 4 and the done stage must each re-enter '\`## Step 1 -- Route\` as a bare \`/ship\`'"
+  fail "Init 4 and the done stage must each re-enter '\`## Step 1 -- Route\` as a bare \`/quiver:ship\`'"
 fi
-assert_not_in "$SHIP" 'Run /ship to start it.' "Init no longer ends on 'Run /ship to start it.'"
+assert_not_in "$SHIP" 'Run /quiver:ship to start it.' "Init no longer ends on 'Run /quiver:ship to start it.'"
 
 # The review is invoked by its qualified name (the bare /review is a bundled alias), with
 # --run-checks so a branch review may run the tests that confirm a finding, and with

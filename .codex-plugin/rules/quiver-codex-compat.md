@@ -45,7 +45,7 @@ Quiver skills dispatch specialized agents using the Agent tool with a `subagent_
    - `spawn_agent(agent_type="worker", message=<persona prompt + task context>)`
 5. The `model` field in the agent's YAML frontmatter is advisory -- use whatever model is available.
 
-When a skill dispatches multiple agents in parallel (e.g., `/review` dispatches up to 10 agents), spawn them as parallel workers. Collect all results before continuing to the synthesis step.
+When a skill dispatches multiple agents in parallel (e.g., `/review` dispatches up to 9 agents), spawn them as parallel workers. Collect all results before continuing to the synthesis step.
 
 
 ## AskUserQuestion substitution
