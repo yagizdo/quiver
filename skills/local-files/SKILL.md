@@ -12,7 +12,7 @@ Reference skill read by every skill that writes into one of the directories belo
 
 | Directory | Written by |
 |-----------|------------|
-| `.claude/plans/` | `/plan`, `/quiver:design` (with `assets/` for its screenshots), `/ship` |
+| `.claude/plans/` | `/plan`, `/quiver:design` (with `assets/` for its screenshots), `/design-fix` (`assets/` only), `/ship` |
 | `.claude/reports/` | `/quiver:review` (default location only), `/senior-review`, `/ship` |
 | `.claude/specs/` | `/brainstorm`, `/ship` (one spec per phase), and `visual-companion` mockups copied beside a spec |
 | `.claude/handovers/` | `/handover`, the PostCompact hook |
