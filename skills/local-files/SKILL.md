@@ -19,6 +19,7 @@ Reference skill read by every skill that writes into one of the directories belo
 | `.claude/work/` | `/work` and its orchestrator |
 | `.claude/ship/` | `/quiver:ship` |
 | `.claude/flow/` | `/quiver:flow` |
+| `.claude/worktrees/` | Claude Code, one folder per agent; `/work` applies the rule before it starts them |
 
 A review written to a path the user chose with `--output` or `--set-output` is the user's location, not one of these, and the rule does not apply to it.
 
