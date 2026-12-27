@@ -290,6 +290,10 @@ run_case 'echo "done" && git checkout .'          ask
 
 echo ""
 echo "=== 6c. Multi-line commands: a newline is a separator too ==="
+# Two quoted lines with a command between them: the text between two strings is not a string.
+run_case 'echo "a"
+rm -rf src
+echo "b"'                                 ask
 # A newline arrives as the two characters \ n. Until the classifier decoded them, a multi-line
 # script collapsed into one segment and only its first line was ever classified.
 run_case 'npm test
@@ -342,6 +346,12 @@ run_case 'timeout 5 git reset --hard'   ask
 run_case 'timeout 5 rm -rf /tmp/x'      silent
 run_case 'timeout 120 npm test'         silent
 run_case 'command -v git'               silent
+# A redirection is not a target, wherever it sits.
+run_case '/bin/rm -rf /tmp/x >/dev/null 2>&1'                  silent
+run_case 'if [ -d dist ]; then rm -rf dist 2>/dev/null; fi'    silent
+run_case 'rm -rf 2> /dev/null dist'                            silent
+run_case 'rm -rf / 2>/dev/null'                                deny
+run_reason_excludes 'rm -rf src 2>/dev/null' ask               '/dev/null'
 run_case '/bin/rm -rf /'                deny
 run_case '/usr/bin/git reset --hard'    ask
 run_case '/bin/rm -rf node_modules'     silent
@@ -375,6 +385,28 @@ run_case 'eval "rm -rf /"'                       deny
 run_case 'eval "$CMD"'                           silent
 run_case 'sh -c "rm -rf /tmp/x"'                 silent
 run_case "sh -c 'git commit -m \"rm -rf /\"'"    silent
+# The string is classified like a command of its own: keywords, assignments, loops, every segment.
+run_case "bash -c '{ rm -rf /; }'"                              deny
+run_case "bash -c 'for d in dist build; do rm -rf \$d; done'"   silent
+run_case "bash -c 'SP=/tmp/x; rm -rf \$SP; echo ok'"            silent
+run_case 'time for d in dist; do rm -rf $d; done'               silent
+run_case "bash -c 'cd app && /bin/rm -rf dist'"                 silent
+run_case "bash -c 'cd app && git reset --hard'"                 ask
+run_case "bash -c 'cd app && rm -rf /'"                         deny
+# A quote nested in the string is data again, and its stray quote keeps the refusal away.
+run_case "bash -c 'git commit -m \"a; rm -rf /\"'"              ask
+# The outer double quotes expand $SP before bash sees the single ones.
+run_case "SP=/tmp/a; bash -c \"rm -rf '\$SP'\""                 silent
+# Text glued to the closing quote is part of the target: this deletes ~/<name>, not ~.
+run_case "bash -c 'rm -rf ~/'\"\$name\""                        ask
+# Double quotes on both sides of the closing single quote do not hide it: the string ends where it
+# ends, and the next line is classified as its own command.
+run_case "bash -c 'echo \"hi\"'
+echo \"x\"; rm -rf '/tmp/x' /"                                  deny
+run_case "bash -c 'echo \"hi\"; ls'
+echo \"x\"; rm -rf 'dist'"                                      silent
+# \\ is a backslash, so the quote after it closes the string.
+run_case 'bash -c "echo \\"; rm -rf "$HOME"'                    deny
 # No -c: these words are arguments to a script, and what it does with them is unknown.
 run_case 'bash run.sh rm -rf /'                  silent
 
@@ -398,6 +430,13 @@ run_case "find . -name '*.pyc' -delete"                      silent
 run_case 'find . -name __pycache__ -prune -exec rm -rf {} +' silent
 run_case 'find ~ -maxdepth 1 -type f -delete'                silent
 run_case 'find ~ -type l -delete'                            silent
+# -delete fails on a directory that is not empty, so -type d removes no file; -exec rm -rf does.
+run_case 'find ~ -type d -delete'                            silent
+run_case 'find src -type d -exec rm -rf {} +'                ask
+# BSD find reads -depth 1 as a filter and a lone -depth as an order.
+run_case 'find ~ -depth 1 -type f -delete'                   silent
+run_case 'find ~ -depth -delete'                             deny
+run_case 'find ~ -type d -exec rm -f {}/.DS_Store \;'        silent
 run_case 'find dist -delete'                                 silent
 run_case 'find /tmp/x -delete'                               silent
 run_case 'find . -type f'                                    silent
@@ -406,6 +445,13 @@ run_case 'ls | xargs rm -rf'                                 silent
 
 echo ""
 echo "=== 7. False-positive traps: the pattern appears as data, not as a command ==="
+# An escaped quote is text. Removing it would leave rm as the first word of a segment.
+run_case 'git commit -m "docs: refuses root deletes (\"rm -rf /\")"'     silent
+run_case 'git commit -m "docs: reset; \"git reset --hard\" now asks"'    silent
+run_case "echo 'Refused; '\\''rm -rf /'\\'' never runs'"                 silent
+# A lone quoted " opens nothing, so the multi-line string after it is still dropped.
+run_case "grep '\"' f; echo \"note:
+rm -rf / is bad\""                                                       silent
 run_case 'grep -rn "rm -rf /" docs/'      silent
 run_case 'echo "rm -rf /"'                silent
 run_case 'git status'                     silent
@@ -548,6 +594,17 @@ elif [ "$ELAPSED" -ge 5 ]; then
   fail "1000-target delete took ${ELAPSED}s -- at or over the 5s timeout in hooks/hooks.json"
 else
   pass "1000-target delete classified in under 5s (${ELAPSED}s)"
+fi
+# Escaped quotes inside a shell string once cost 24s here: bash 3.2 rescans the whole string for
+# each one it replaces.
+BIG="bash -c \"rm -rf$(awk 'BEGIN{for(i=0;i<1000;i++) printf " \\\"f%d\\\"", i}')\""
+START="$(date +%s)"
+run_case "$BIG" ask > /dev/null
+ELAPSED="$(( $(date +%s) - START ))"
+if [ "$ELAPSED" -ge 5 ]; then
+  fail "1000 quoted targets behind bash -c took ${ELAPSED}s -- at or over the 5s timeout"
+else
+  pass "1000 quoted targets behind bash -c classified in under 5s (${ELAPSED}s)"
 fi
 
 echo ""

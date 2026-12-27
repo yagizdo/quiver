@@ -70,7 +70,14 @@ fi
 # Single-line quoted spans are kept, because a target needs its quotes: `rm -rf "$HOME"` must
 # still resolve to $HOME. This is why the drop runs before unmask -- afterwards a quote written by
 # the command and a quote wrapping a target are the same byte.
-SED_DROP_TEXT_BLOCK="$(printf 's/\002[^\002]*\003[^\002]*\002//g')"
+#
+# Quotes that are text never open or close a span: \" and '\'' inside a string, and '"'. They are
+# marked, not deleted. Deleting them makes rm the first word in "docs (\"rm -rf /\")", which is a
+# wrong deny. An escaped backslash is set aside first, so the quote after \\ still counts. The rest
+# pair up left to right, so a closing quote and the next opening one are never taken for a span.
+SED_DROP_TEXT_BLOCK="$(printf 's/\001\001/\006/g; s/\001\002/\005/g; s/\047\001\047\047/\005/g; s/\047\002\047/\047\005\047/g; s/\006/\001\001/g; s/\002\([^\002]*\)\002/\006\\1\007/g; s/\006[^\007]*\003[^\007]*\007//g; s/[\006\007]/\002/g')"
+ESCAPED_QUOTE="$(printf '\005')"
+QUOTE='"'
 COMMAND="$(unmask "$(printf '%s' "$COMMAND_MASKED" | sed "$SED_DROP_TEXT_BLOCK")")"
 if [ -z "$COMMAND" ]; then
   exit 0
@@ -215,8 +222,20 @@ set_ask() {
 # Classify every word of TARGETS as the argument of a recursive force delete. rm and find share it.
 classify_targets() {
   UNSAFE=""
+  SKIP=0
   # shellcheck disable=SC2086
   for TARGET in $TARGETS; do
+    # A redirection is not a target: 2>/dev/null, or a bare operator with its file as the next word.
+    if [ "$SKIP" -eq 1 ]; then
+      SKIP=0
+      continue
+    fi
+    case "$TARGET" in
+      [\<\>]*|[0-9][\<\>]*)
+        case "$TARGET" in *[\<\>]) SKIP=1 ;; esac
+        continue
+        ;;
+    esac
     normalize_target "$TARGET"
     if is_catastrophic_target "$NORM_TARGET"; then
       emit deny "REFUSED, NOT ASKED -- recursive force delete of $NORM_TARGET. This erases the whole filesystem or the whole home directory and nothing recovers it."
@@ -240,12 +259,48 @@ bare_word() {
   esac
 }
 
-while IFS= read -r SEGMENT; do
+# The quote that opened a sh -c or eval string which has not closed yet. Segmentation cuts such a
+# string at its separators, so the closing quote can sit several segments later.
+OPEN_QUOTE=""
+
+# Copy the words of a shell string into STRING, up to the quote that closes it.
+read_string() {
+  STRING=""
+  for W in "$@"; do
+    CLOSED=0
+    case "$W" in
+      *"$OPEN_QUOTE"*)
+        # Text glued to the closing quote is part of the same word: 'rm -rf ~/'"$name" is not ~/.
+        CLOSED=1
+        AFTER="${W#*"$OPEN_QUOTE"}"
+        W="${W%%"$OPEN_QUOTE"*}$AFTER"
+        ;;
+    esac
+    # One level of quoting is gone here, so a marked quote is an ordinary quote again. A word over
+    # 1024 bytes is no macOS path, and ${W//} on a long one takes bash 3.2 past the 5s timeout.
+    if [ "${#W}" -le 1024 ]; then
+      W="${W//$ESCAPED_QUOTE/$QUOTE}"
+    fi
+    # Single quotes inside a double-quoted string do not stop the outer shell from expanding $NAME.
+    case "$W" in
+      \'*\') W="${W#\'}"; W="${W%\'}" ;;
+    esac
+    STRING="$STRING $W"
+    if [ "$CLOSED" -eq 1 ]; then
+      OPEN_QUOTE=""
+      return
+    fi
+  done
+}
+
+# Classify one segment. A sh -c or eval string is a command of its own, so it comes back through
+# here from the top.
+classify_segment() {
   # Unquoted on purpose: this is the word split. set -f above makes it safe.
   # shellcheck disable=SC2086
-  set -- $SEGMENT
+  set -- $1
   if [ $# -eq 0 ]; then
-    continue
+    return
   fi
   # A segment that opens with a shell keyword still runs the command after it: `then rm -rf /`. These
   # go before the assignments, so `then SP=/Users/me` is recorded like any other write.
@@ -256,7 +311,7 @@ while IFS= read -r SEGMENT; do
     esac
   done
   if [ $# -eq 0 ]; then
-    continue
+    return
   fi
   # Leading NAME=value words. A segment made only of them sets shell variables for the rest of the
   # command, so each name is recorded as temp or non-temp. Before a command they set that command's
@@ -283,7 +338,7 @@ while IFS= read -r SEGMENT; do
         NONTEMP_VARS="$NONTEMP_VARS${A%%=*} "
       fi
     done
-    continue
+    return
   fi
   # export, read and the declaration builtins write a variable too, in a form the recorder above
   # never sees. Every name they carry is recorded non-temp: `SP=/tmp/a && read SP && rm -rf $SP`.
@@ -298,7 +353,7 @@ while IFS= read -r SEGMENT; do
       # A loop variable is disposable only when the loop lists at least one word and every one is a
       # temp or regenerable path. `for d; do` and `for d in $(ls)` list nothing readable here.
       N="${2:-}"
-      case "$N" in ""|*[!A-Za-z0-9_]*) continue ;; esac
+      case "$N" in ""|*[!A-Za-z0-9_]*) return ;; esac
       LOOP_TEMP=0
       if [ $# -gt 3 ]; then
         LOOP_TEMP=1
@@ -315,7 +370,7 @@ while IFS= read -r SEGMENT; do
       else
         NONTEMP_VARS="$NONTEMP_VARS$N "
       fi
-      continue
+      return
       ;;
   esac
   # Wrapper words run the command behind them, and they stack: sudo timeout 5 env X=1 rm. Skip each
@@ -354,11 +409,11 @@ while IFS= read -r SEGMENT; do
               fi
               ;;
             -*) shift ;;
-            *) continue 3 ;;
+            *) return ;;
           esac
         done
         if [ $# -eq 0 ]; then
-          continue 2
+          return
         fi
         ;;
       *) break ;;
@@ -383,30 +438,31 @@ while IFS= read -r SEGMENT; do
           shift
         fi
         ;;
+      time)
+        # A shell keyword, so another one can follow it: time { rm -rf src; }.
+        classify_segment "$*"
+        return
+        ;;
       eval|sh|bash|zsh|dash|ksh)
-        # The one place a quoted span is read as a command. Drop the quotes escaped inside it, then
-        # keep what sits between the opening quote and the closing one; a string that contained a
-        # separator was already cut there, and its later commands are segments of their own.
-        STRING="$*"
-        case "$STRING" in
-          \"*)
-            STRING="${STRING//\\\"/}"
-            STRING="${STRING#\"}"
-            STRING="${STRING%%\"*}"
-            ;;
-          \'*)
-            STRING="${STRING//\'\\\'\'/}"
-            STRING="${STRING#\'}"
-            STRING="${STRING%%\'*}"
+        # The one place a quoted span is read as a command.
+        case "${1:-}" in
+          \"*) OPEN_QUOTE='"' ;;
+          \'*) OPEN_QUOTE="'" ;;
+          *)
+            classify_segment "$*"
+            return
             ;;
         esac
-        # shellcheck disable=SC2086
-        set -- $STRING
+        FIRST_WORD="${1#?}"
+        shift
+        read_string "$FIRST_WORD" "$@"
+        classify_segment "$STRING"
+        return
         ;;
     esac
   done
   if [ $# -eq 0 ]; then
-    continue
+    return
   fi
 
   bare_word "$1"
@@ -531,9 +587,15 @@ while IFS= read -r SEGMENT; do
     # in front it is everyday cleanup and stays silent. -maxdepth counts as a filter: it bounds the
     # delete, and refusing `find ~ -maxdepth 1 -type f -delete` as a home wipe would be false.
     TARGETS=""
+    DIRS_ONLY=0
     while [ $# -gt 0 ]; do
       case "$1" in
-        -[HLP]|-depth|-xdev|-mount) shift ;;
+        -[HLP]|-xdev|-mount) shift ;;
+        -depth)
+          # BSD find reads -depth 1 as a filter on the depth, and a lone -depth as an order.
+          case "${2:-}" in [0-9]*|[-+][0-9]*) break ;; esac
+          shift
+          ;;
         -mindepth)
           shift
           if [ $# -gt 0 ]; then
@@ -542,7 +604,8 @@ while IFS= read -r SEGMENT; do
           ;;
         -type)
           case "${2:-}" in
-            f|d) shift 2 ;;
+            f) shift 2 ;;
+            d) DIRS_ONLY=1; shift 2 ;;
             *) break ;;
           esac
           ;;
@@ -553,15 +616,33 @@ while IFS= read -r SEGMENT; do
     # GNU find with no path searches the current directory.
     TARGETS="${TARGETS:-.}"
     case "${1:-}" in
-      -delete) classify_targets ;;
+      -delete)
+        # -delete fails on a directory that is not empty, so with -type d it removes no file.
+        if [ "$DIRS_ONLY" -eq 0 ]; then
+          classify_targets
+        fi
+        ;;
       -exec|-execdir)
+        # Only a bare {} deletes what find walked; {}/.DS_Store deletes one name below it.
         bare_word "${2:-}"
         if [ "$BARE_WORD" = "rm" ]; then
-          classify_targets
+          case " $* " in
+            *' {} '*|*' "{}" '*|*" '{}' "*) classify_targets ;;
+          esac
         fi
         ;;
     esac
   fi
+}
+
+while IFS= read -r SEGMENT; do
+  if [ -n "$OPEN_QUOTE" ]; then
+    # shellcheck disable=SC2086
+    set -- $SEGMENT
+    read_string "$@"
+    SEGMENT="$STRING"
+  fi
+  classify_segment "$SEGMENT"
 done <<EOF
 $SEGMENTS
 EOF
