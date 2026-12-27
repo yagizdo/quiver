@@ -1,6 +1,6 @@
 # Test Plan -- /work
 
-**Trigger:** `/work [plan-path | plan-name | task description] [--auto]` (and `/quiver:work` should also work)
+**Trigger:** `/work [plan-path | plan-name | task description] [--auto] [--no-commit]` (and `/quiver:work` should also work)
 
 **Setup:** Git repo with at least one plan in `.claude/plans/` or a `plans/` directory. For the review-fix path: a plan with `review_source` frontmatter pointing at an existing `.claude/reports/review-*.md` file.
 
@@ -23,6 +23,7 @@
 16. After an orchestrated build with no edit after the merge, 4a item 1 prints the Post-Merge Validation pass with its `(quoted from ...)` ending and the full test command is not run again before the 5d summary. On the sequential path it quotes the last task's pass the same way.
 17. An edit after that pass -- a lint command that fixes files, a change made in 4b, 4c, or 4d, or a fix for a failing post-merge run -- is followed by one new full run before Phase 5, and the 5d summary carries the new line. A commit hook that rewrites files in 5a is followed by a new run too.
 18. A run `/quiver:ship` started skips 4d when `/quiver:ship` will review the branch. A run a user started with `--auto`, and a `/quiver:ship` run without git or without a `main` or `master` branch, still apply 4d's own conditions.
+19. `/work <plan> --no-commit` on a 3+ task plan takes the sequential path with a Reason line saying the run makes no commits, prints the `Not committing` line once, leaves `git log` unchanged, lists the changed files in 4a, and asks no commit or pull request question. `--auto` beside it changes none of that.
 
 **Verification checklist:**
 - [ ] Slash menu shows `/work`; plan banner printed before code changes.
@@ -44,6 +45,7 @@
 - [ ] The 5d summary repeats the `Strategy:`, `Reason:`, and `Verification:` lines verbatim; a prose restatement such as "no test script" fails this item. Measured 2026-10-04: the mid-run Phase 2.5 print was skipped in every run, sequential and orchestrated (7 of 7), while the summary's fixed-form lines were printed every time.
 - [ ] Every `AskUserQuestion` site has an auto-mode branch ahead of it, and no auto-mode branch answers a blocker, a contradiction, a Critical finding, or a merge conflict.
 - [ ] In a 3+ task run, a task that comes back BLOCKED on a question its brief or the plan already settles is dispatched once more, with an `Answer to an earlier blocker:` line in the rewritten brief, no `blocked` ledger line, and no question. A second BLOCKED on that task, a blocker nothing settles, and one that needs a fixed `## Interfaces` signature or a Global Constraint broken all go to the user, in auto mode too.
+- [ ] With `--no-commit`, `git log` is the same before and after the run, in a repository with no commit yet too, and the changes are in the working tree.
 - [ ] Auto mode never pushes and never opens a PR.
 - [ ] No `gh pr create` is run by /work or by the session it leaves behind; the `create-pr` skill is invoked instead, with any description drafted during the run as its input.
 
