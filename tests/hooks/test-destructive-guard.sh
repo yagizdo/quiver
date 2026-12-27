@@ -181,6 +181,9 @@ run_case 'rm -rf node_modules'   silent
 run_case 'rm -rf ./dist'         silent
 run_case 'rm -rf build/'         silent
 run_case 'rm -rf "node_modules"' silent
+# The two Python caches are caches at any depth. src/build can be source, so it keeps the prompt.
+run_case 'rm -rf src/__pycache__ "tests/.pytest_cache/"' silent
+run_case 'rm -rf src/build'      ask
 
 echo ""
 echo "=== 3b. Temp roots: scratch output below one stays silent ==="
@@ -264,6 +267,14 @@ run_case 'git push -f'                    ask
 run_case 'git push --force-with-lease'    ask
 run_case 'git push --force-with-lease=main:abc123' ask
 run_case 'git push --force-if-includes'   ask
+# A leading + forces one ref, with no flag to see.
+run_case 'git push origin +main'          ask
+run_case 'git push origin "+main:main"'   ask
+run_reason 'git push --mirror backup'     ask 'OVERWRITES THE WHOLE REMOTE --'
+# The first ask wins, so --force in front must not turn this into the one-branch warning.
+run_reason 'git push --force --mirror backup' ask 'OVERWRITES THE WHOLE REMOTE --'
+run_reason 'git stash clear'              ask 'DELETES EVERY STASH --'
+run_case 'git stash drop'                 silent
 run_case 'git reset --hard HEAD~1'        ask
 run_case 'git checkout .'                 ask
 run_case 'git restore .'                  ask
@@ -547,6 +558,8 @@ run_reason 'git branch -D feature'   ask  'FORCE-DELETES A BRANCH --'
 # and the body is the half that says what is lost. Each label above is paired with the
 # consequence clause it must carry.
 run_reason 'git push --force'        ask  'lost, for everyone using that branch'
+run_reason 'git push --mirror'       ask  'exist only on the remote are deleted'
+run_reason 'git stash clear'         ask  'It is on no branch'
 run_reason 'git reset --hard'        ask  'no git command brings them back'
 run_reason 'git clean -f -d'         ask  'in no commit and no stash'
 run_reason 'git branch -D feature'   ask  'becomes unreachable'
