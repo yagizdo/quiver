@@ -133,6 +133,20 @@ STATUS=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$BASE/events")
 [ "$STATUS" = "204" ] && pass "DELETE clears events (204)" || fail "DELETE returned $STATUS, expected 204"
 [ ! -s "$SERVE_DIR/.vc-meta/events.jsonl" ] && pass "events.jsonl truncated" || fail "events.jsonl not empty after DELETE"
 
+# --- Test 5d: Requests from other pages are refused ---
+# curl sends no Origin on its own, so a check that refused every Origin would
+# stop all browser clicks and still pass the rest of this suite. The third case
+# covers that.
+
+STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example:$PORT" "$BASE/")
+[ "$STATUS" = "403" ] && pass "foreign Host refused (403)" || fail "foreign Host returned $STATUS, expected 403"
+
+STATUS=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Origin: http://localhost:3000" -d "$EVENT" "$BASE/event")
+[ "$STATUS" = "403" ] && [ ! -s "$SERVE_DIR/.vc-meta/events.jsonl" ] && pass "foreign Origin writes nothing (403)" || fail "foreign Origin returned $STATUS or wrote an event"
+
+STATUS=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Host: localhost:8080" -H "Origin: http://localhost:8080" -d "$EVENT" "$BASE/event")
+[ "$STATUS" = "204" ] && pass "own Origin on a tunnel port accepted (204)" || fail "own Origin returned $STATUS, expected 204"
+
 # --- Test 6: Invalid Content-Length returns 400 ---
 
 STATUS=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Content-Length: abc" -H "Transfer-Encoding: identity" --data-raw "" "$BASE/event")
