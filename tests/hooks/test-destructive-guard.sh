@@ -327,6 +327,84 @@ run_case 'env X=1 npm test'          silent
 run_case 'env'                       silent
 
 echo ""
+echo "=== 6e. A wrapper word does not hide the command behind it ==="
+# Each wrapper gets the bare command's tier. A temp or regenerable target stays silent behind one,
+# because a prompt on scratch output gets approved unread whatever is written in front of it.
+run_case 'command rm -rf /'             deny
+run_case 'nohup rm -rf /'               deny
+run_case 'timeout 5 rm -rf /'           deny
+run_case 'timeout -k 3 5 rm -rf /'      deny
+run_case 'nice -n 10 rm -rf /'          deny
+run_case 'time rm -rf /'                deny
+run_case 'exec rm -rf /'                deny
+run_case 'sudo timeout 5 rm -rf /'      deny
+run_case 'timeout 5 git reset --hard'   ask
+run_case 'timeout 5 rm -rf /tmp/x'      silent
+run_case 'timeout 120 npm test'         silent
+run_case 'command -v git'               silent
+run_case '/bin/rm -rf /'                deny
+run_case '/usr/bin/git reset --hard'    ask
+run_case '/bin/rm -rf node_modules'     silent
+run_case '\rm -rf /'                    deny
+run_case '\rm -rf src'                  ask
+run_case '\rm -rf /tmp/x'               silent
+run_case '\rm -rf dist'                 silent
+
+echo ""
+echo "=== 6f. Shell keywords: the command after one still runs ==="
+run_case 'if true; then rm -rf /; fi'            deny
+run_case 'for i in 1 2; do rm -rf /; done'       deny
+run_case '{ rm -rf /; }'                         deny
+run_case '! rm -rf /'                            deny
+run_case 'if git diff --quiet; then git push; fi' silent
+# An assignment behind a keyword is recorded like any other.
+run_case 'SP=/tmp/a; if x; then SP=/Users/me; fi; rm -rf $SP' ask
+# A loop variable is disposable only when every listed word is.
+run_case 'for d in /tmp/a dist; do rm -rf "$d"; done'    silent
+run_case 'for d in /tmp/a src; do rm -rf "$d"; done'     ask
+run_case 'd=/tmp/a; for d in src; do rm -rf $d; done'    ask
+
+echo ""
+echo "=== 6g. sh -c and eval: the string is a command, so its first word classifies ==="
+run_case 'sh -c "rm -rf /"'                      deny
+run_case "bash -c 'rm -rf /'"                    deny
+run_case "/bin/bash -lc 'git reset --hard'"      ask
+run_case 'bash -euo pipefail -c "rm -rf src"'    ask
+run_case 'bash -c "rm -rf \"$HOME\""'            deny
+run_case 'eval "rm -rf /"'                       deny
+run_case 'eval "$CMD"'                           silent
+run_case 'sh -c "rm -rf /tmp/x"'                 silent
+run_case "sh -c 'git commit -m \"rm -rf /\"'"    silent
+# No -c: these words are arguments to a script, and what it does with them is unknown.
+run_case 'bash run.sh rm -rf /'                  silent
+
+echo ""
+echo "=== 6h. git global options sit between git and the subcommand ==="
+run_case 'git -C . reset --hard'         ask
+run_case 'git -c a=b reset --hard'       ask
+run_case 'git --no-pager reset --hard'   ask
+run_case 'git -C . push --force'         ask
+run_case 'git -C . status'               silent
+run_case 'git -C . push'                 silent
+
+echo ""
+echo "=== 6i. find: a delete with no filter in front of it is rm -rf on the path ==="
+run_case 'find / -delete'                                    deny
+run_case 'find / -exec rm -rf {} +'                          deny
+run_case 'find src -type f -delete'                          ask
+# find applies its expressions in order, so this deletes everything before -name is read.
+run_reason 'find . -delete -name "*.tmp"'                    ask 'PERMANENT DELETE -- .'
+run_case "find . -name '*.pyc' -delete"                      silent
+run_case 'find . -name __pycache__ -prune -exec rm -rf {} +' silent
+run_case 'find ~ -maxdepth 1 -type f -delete'                silent
+run_case 'find ~ -type l -delete'                            silent
+run_case 'find dist -delete'                                 silent
+run_case 'find /tmp/x -delete'                               silent
+run_case 'find . -type f'                                    silent
+# xargs reads its targets from a pipe, so a prompt could not name what would be lost.
+run_case 'ls | xargs rm -rf'                                 silent
+
+echo ""
 echo "=== 7. False-positive traps: the pattern appears as data, not as a command ==="
 run_case 'grep -rn "rm -rf /" docs/'      silent
 run_case 'echo "rm -rf /"'                silent

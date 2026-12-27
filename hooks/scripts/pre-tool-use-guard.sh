@@ -212,10 +212,49 @@ set_ask() {
   fi
 }
 
+# Classify every word of TARGETS as the argument of a recursive force delete. rm and find share it.
+classify_targets() {
+  UNSAFE=""
+  # shellcheck disable=SC2086
+  for TARGET in $TARGETS; do
+    normalize_target "$TARGET"
+    if is_catastrophic_target "$NORM_TARGET"; then
+      emit deny "REFUSED, NOT ASKED -- recursive force delete of $NORM_TARGET. This erases the whole filesystem or the whole home directory and nothing recovers it."
+    fi
+    if ! is_safe_target "$NORM_TARGET" && ! is_temp_target "$TARGET"; then
+      UNSAFE="$UNSAFE $NORM_TARGET"
+    fi
+  done
+  if [ -n "$UNSAFE" ]; then
+    set_ask "PERMANENT DELETE --$UNSAFE and everything under it. This does not use the trash, so nothing here comes back."
+  fi
+}
+
+# Reduce a command word to its bare name in BARE_WORD: /bin/rm and \rm are both rm. One leading
+# backslash is the habit spelling that skips an alias, so it is removed; an escape inside a word,
+# r\m, is obfuscation and stays out.
+bare_word() {
+  BARE_WORD="${1#\\}"
+  case "$BARE_WORD" in
+    /*) BARE_WORD="${BARE_WORD##*/}" ;;
+  esac
+}
+
 while IFS= read -r SEGMENT; do
   # Unquoted on purpose: this is the word split. set -f above makes it safe.
   # shellcheck disable=SC2086
   set -- $SEGMENT
+  if [ $# -eq 0 ]; then
+    continue
+  fi
+  # A segment that opens with a shell keyword still runs the command after it: `then rm -rf /`. These
+  # go before the assignments, so `then SP=/Users/me` is recorded like any other write.
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      if|then|elif|else|while|until|do|'{'|'!') shift ;;
+      *) break ;;
+    esac
+  done
   if [ $# -eq 0 ]; then
     continue
   fi
@@ -255,36 +294,79 @@ while IFS= read -r SEGMENT; do
         case "$N" in ""|-*|*[!A-Za-z0-9_]*) ;; *) NONTEMP_VARS="$NONTEMP_VARS$N " ;; esac
       done
       ;;
-  esac
-  if [ "$1" = "sudo" ]; then
-    shift
-    # sudo's own options sit between sudo and the real command: sudo -E rm, sudo -u root rm. Skip
-    # them, and skip the value of the short options that take one, so the real command lands in $1.
-    # A --long value spelling (as opposed to --long=value) leaves the value as the first word,
-    # which costs a missed prompt and never a wrong one.
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -[CDghpRrTtUu])
-          shift
-          if [ $# -gt 0 ]; then
-            shift
+    for)
+      # A loop variable is disposable only when the loop lists at least one word and every one is a
+      # temp or regenerable path. `for d; do` and `for d in $(ls)` list nothing readable here.
+      N="${2:-}"
+      case "$N" in ""|*[!A-Za-z0-9_]*) continue ;; esac
+      LOOP_TEMP=0
+      if [ $# -gt 3 ]; then
+        LOOP_TEMP=1
+        shift 3
+        for W in "$@"; do
+          normalize_target "$W"
+          if ! is_safe_target "$NORM_TARGET" && ! is_temp_target "$W"; then
+            LOOP_TEMP=0
           fi
-          ;;
-        -*) shift ;;
-        *) break ;;
-      esac
-    done
-    if [ $# -eq 0 ]; then
+        done
+      fi
+      if [ "$LOOP_TEMP" -eq 1 ]; then
+        TEMP_VARS="$TEMP_VARS$N "
+      else
+        NONTEMP_VARS="$NONTEMP_VARS$N "
+      fi
       continue
-    fi
-  fi
-  # env runs the command after its own options, the same shape as sudo. -u, -C, -P and -S take a
-  # value. The command inside an -S string is not reached, which costs a missed prompt.
-  if [ "$1" = "env" ]; then
+      ;;
+  esac
+  # Wrapper words run the command behind them, and they stack: sudo timeout 5 env X=1 rm. Skip each
+  # one with its own options, so the real command lands in $1. VALUED lists the short options that
+  # take a separate value. A --long value spelling (as opposed to --long=value) leaves the value as
+  # the first word, and the command inside an env -S string is not reached; both cost a missed
+  # prompt and never a wrong one. xargs is absent on purpose: its targets arrive on a pipe, so a
+  # prompt could not name what would be lost.
+  while [ $# -gt 0 ]; do
+    # sudo and env accept NAME=value words before the command. These set that command's environment
+    # only, so they are skipped and never recorded.
+    case "$1" in
+      [A-Za-z_]*=*) shift; continue ;;
+    esac
+    bare_word "$1"
+    VALUED="_"
+    case "$BARE_WORD" in
+      sudo) VALUED="CDghpRrTtUu" ;;
+      env) VALUED="CPSu" ;;
+      timeout) VALUED="ks" ;;
+      nice) VALUED="n" ;;
+      exec) VALUED="a" ;;
+      command|nohup|time|eval) ;;
+      sh|bash|zsh|dash|ksh)
+        # Only -c, alone or in a cluster such as -lc, makes the next word a command. Without it the
+        # words are a script and its arguments, and the segment says nothing about what they do.
+        shift
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            --*) shift ;;
+            -*c*) break ;;
+            -*o)
+              shift
+              if [ $# -gt 0 ]; then
+                shift
+              fi
+              ;;
+            -*) shift ;;
+            *) continue 3 ;;
+          esac
+        done
+        if [ $# -eq 0 ]; then
+          continue 2
+        fi
+        ;;
+      *) break ;;
+    esac
     shift
     while [ $# -gt 0 ]; do
       case "$1" in
-        -[CPSu])
+        -[$VALUED])
           shift
           if [ $# -gt 0 ]; then
             shift
@@ -294,20 +376,41 @@ while IFS= read -r SEGMENT; do
         *) break ;;
       esac
     done
-  fi
-  # sudo and env both accept NAME=value words before the command. These set that command's
-  # environment only, so they are skipped and never recorded.
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      [A-Za-z_]*=*) shift ;;
-      *) break ;;
+    case "$BARE_WORD" in
+      timeout)
+        # The duration.
+        if [ $# -gt 0 ]; then
+          shift
+        fi
+        ;;
+      eval|sh|bash|zsh|dash|ksh)
+        # The one place a quoted span is read as a command. Drop the quotes escaped inside it, then
+        # keep what sits between the opening quote and the closing one; a string that contained a
+        # separator was already cut there, and its later commands are segments of their own.
+        STRING="$*"
+        case "$STRING" in
+          \"*)
+            STRING="${STRING//\\\"/}"
+            STRING="${STRING#\"}"
+            STRING="${STRING%%\"*}"
+            ;;
+          \'*)
+            STRING="${STRING//\'\\\'\'/}"
+            STRING="${STRING#\'}"
+            STRING="${STRING%%\'*}"
+            ;;
+        esac
+        # shellcheck disable=SC2086
+        set -- $STRING
+        ;;
     esac
   done
   if [ $# -eq 0 ]; then
     continue
   fi
 
-  FIRST_WORD="$1"
+  bare_word "$1"
+  FIRST_WORD="$BARE_WORD"
   shift
 
   if [ "$FIRST_WORD" = "rm" ]; then
@@ -329,28 +432,24 @@ while IFS= read -r SEGMENT; do
     done
 
     if [ "$HAS_R" -eq 1 ] && [ "$HAS_F" -eq 1 ]; then
-      UNSAFE=""
-      # shellcheck disable=SC2086
-      for TARGET in $TARGETS; do
-        normalize_target "$TARGET"
-        if is_catastrophic_target "$NORM_TARGET"; then
-          emit deny "REFUSED, NOT ASKED -- recursive force delete of $NORM_TARGET. This erases the whole filesystem or the whole home directory and nothing recovers it."
-        fi
-        if ! is_safe_target "$NORM_TARGET" && ! is_temp_target "$TARGET"; then
-          UNSAFE="$UNSAFE $NORM_TARGET"
-        fi
-      done
-      if [ -n "$UNSAFE" ]; then
-        set_ask "PERMANENT DELETE --$UNSAFE and everything under it. rm does not use the trash, so nothing here comes back."
-      fi
+      classify_targets
     fi
 
   elif [ "$FIRST_WORD" = "git" ]; then
-    # The subcommand is taken as the first argument, not the first non-flag argument. A global
-    # option before the subcommand (git -C path status) is handled nowhere, so `git -C dir reset
-    # --hard` classifies silent. That shape is written by hand often enough that the concession is
-    # a real gap -- tests/hooks/test-destructive-guard.sh uses `git -C` itself -- and it stands
-    # only because getting it wrong costs a missed prompt, never a wrong one.
+    # Global options sit between git and the subcommand: git -C path reset --hard. A quoted value
+    # with a space in it leaves its second half as the subcommand, which costs a missed prompt.
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -C|-c|--git-dir|--work-tree|--namespace|--config-env)
+          shift
+          if [ $# -gt 0 ]; then
+            shift
+          fi
+          ;;
+        -*) shift ;;
+        *) break ;;
+      esac
+    done
     GIT_SUB="${1:-}"
     if [ $# -gt 0 ]; then
       shift
@@ -422,6 +521,43 @@ while IFS= read -r SEGMENT; do
         done
         if [ "$BRANCH_DELETE" -eq 1 ] && [ "$BRANCH_FORCE" -eq 1 ]; then
           set_ask "FORCE-DELETES A BRANCH -- whether or not its commits are merged anywhere. Any commit only reachable from it becomes unreachable."
+        fi
+        ;;
+    esac
+
+  elif [ "$FIRST_WORD" = "find" ]; then
+    # `find src -delete` is `rm -rf src`. find applies its expressions in order, so a -delete that
+    # comes before the filter, `find . -delete -name "*.tmp"`, deletes everything too. With a filter
+    # in front it is everyday cleanup and stays silent. -maxdepth counts as a filter: it bounds the
+    # delete, and refusing `find ~ -maxdepth 1 -type f -delete` as a home wipe would be false.
+    TARGETS=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -[HLP]|-depth|-xdev|-mount) shift ;;
+        -mindepth)
+          shift
+          if [ $# -gt 0 ]; then
+            shift
+          fi
+          ;;
+        -type)
+          case "${2:-}" in
+            f|d) shift 2 ;;
+            *) break ;;
+          esac
+          ;;
+        -*|'!') break ;;
+        *) TARGETS="$TARGETS $1"; shift ;;
+      esac
+    done
+    # GNU find with no path searches the current directory.
+    TARGETS="${TARGETS:-.}"
+    case "${1:-}" in
+      -delete) classify_targets ;;
+      -exec|-execdir)
+        bare_word "${2:-}"
+        if [ "$BARE_WORD" = "rm" ]; then
+          classify_targets
         fi
         ;;
     esac
