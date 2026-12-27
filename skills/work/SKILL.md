@@ -291,6 +291,8 @@ If Phase 1 identified this as a review-fix plan and the review report was succes
 
 **Skip it too when `/quiver:ship` started this run and its review will follow.** Both must hold: the `ship` skill invoked `/work` in this conversation (`--auto` alone does not show that, because a user can pass it), and git is available with a `main` or `master` branch that resolves. `/quiver:ship` then runs `/quiver:review` on this branch next. Without git or such a branch it skips that review, so this phase stays.
 
+**Skip it too when `/quiver:flow` started this run**, which means that skill invoked `/work` in this conversation: its own review follows.
+
 For **non-review-fix plans** with large, risky, or security-sensitive changes, consider dispatching review agents. Discover available review agents by scanning `agents/review/*.md` and dispatch them in parallel -- one `Agent` call per agent, all in a single response, the way `skills/review/SKILL.md` Step 2 does it. The scan skips `finding-verifier`, which needs a finding and a reviewed commit that this phase never supplies.
 
 **Do not use review agents by default.** Tests + linting + pattern-following is sufficient for most work. Reserve agent reviews for:
@@ -314,13 +316,15 @@ Check whether files changed after the pass 4a printed: a lint command that fixed
 
 With `--no-commit`, skip this step.
 
-If there are uncommitted changes after Phase 4, stage the relevant files (specific files only -- never `git add .`) then invoke the `commit` skill. If the user cancels, do not re-ask or proceed to 5b. In auto mode, commit directly instead of delegating to the prompt, writing the message by the same `# Commit Message Generation` section of `skills/commit/SKILL.md` that Phase 3 commits under.
+If there are uncommitted changes after Phase 4, stage the relevant files (specific files only -- never `git add .`) then invoke the `commit` skill. If the user cancels, do not re-ask or proceed to 5b. When `/quiver:flow` started this run (the 4d test), the question is still asked, and a cancel goes on to 5c and 5d instead of stopping, so the build is recorded as done. In auto mode, commit directly instead of delegating to the prompt, writing the message by the same `# Commit Message Generation` section of `skills/commit/SKILL.md` that Phase 3 commits under.
 
 When a commit hook changed files during that commit, the tested code is not the committed code: run the resolved test command once more, print the new evidence line, and record its tree id. A failure goes back to 4a.
 
 #### 5b -- Create PR
 
 With `--no-commit`, print `> The changes are in the working tree, not committed. A pull request needs commits, so none is offered here.`, print no review command and ask nothing, in auto mode too, then move to 5c. The last paragraph of this step still holds.
+
+When `/quiver:flow` started this run (the 4d test), print neither the review command nor the question below and move to 5c: that skill runs the review and asks about the pull request itself. The last paragraph of this step still holds.
 
 After committing (or if all commits were already made during Phase 3), print the review command as text:
 > Review before merging: /quiver:review --base <default branch> --run-checks

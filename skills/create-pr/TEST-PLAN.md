@@ -30,6 +30,7 @@
 - [ ] `gh pr create` runs only after the prompt is answered -- printing the preview and creating the PR in one uninterrupted turn is a failure, even when the user's message asked for a PR.
 - [ ] No AI-attribution lines appear in the title or body.
 - [ ] `--base <branch>` overrides every other base-branch source.
+- [ ] When another skill loaded `/create-pr` through the Skill tool, the turn goes on to that skill's continuation step after the Step 5 output instead of ending there.
 
 **Known gotchas:**
 - Splitting the preview out of the question field removes what used to force the prompt: when the body lived inside the question, the skill could not show it without asking. With the two separated, the printed preview looks like a confirmation on its own and the prompt gets skipped. Step 4b is the guard, and it is why the skip is called out there in its own paragraph.
