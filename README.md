@@ -14,6 +14,7 @@ Quiver is a development lifecycle plugin for Claude Code, Codex, Cursor and Open
   - [How /work runs a large plan](#how-work-runs-a-large-plan)
   - [Building a Whole Project](#building-a-whole-project)
   - [How /quiver:ship runs a project](#how-quivership-runs-a-project)
+  - [Working Across Sessions](#working-across-sessions)
   - [Implementing a Design](#implementing-a-design)
   - [Reviewing Code](#reviewing-code)
   - [Fixing a Bug](#fixing-a-bug)
@@ -98,7 +99,7 @@ The script symlinks Quiver into every runtime it detects, and prints the install
 | Component | Count |
 |-----------|-------|
 | Hooks | 4 |
-| Skills | 22 |
+| Skills | 23 |
 | Agents | 21 |
 
 ## What Do I Use?
@@ -145,6 +146,15 @@ Every step of a phase is saved to its file before the next one starts. After `/c
 After the build and the checks, `/quiver:ship` runs `/quiver:review` on the branch. Each problem the review confirms against the code is fixed in one more `/work` round, and the branch is built, tested, and reviewed once more. A Critical problem, or a fix that would change behavior the phase spec defines, stops for your choice: fix it, leave it listed as open, or stop the phase. Problems the review could not confirm are listed in the report, not fixed.
 
 `/quiver:ship` commits through `/work` but never pushes and never opens a pull request. The final report names `/quiver:create-pr` when you are ready.
+
+### Working Across Sessions
+
+| Situation | Command | What happens |
+|-----------|---------|--------------|
+| The work will not fit in one session | `/quiver:flow "<what to build>"` | Looks through the code, asks about the choices that change the result, and saves a plan and a handoff file. It ends by printing the command that starts the next session |
+| New session, and I want to go on with that work | `/quiver:flow` | Finds the handoff file and does the next part: the build through `/work`, or the review, its fixes, and the pull request. You choose before the build whether it commits, and it asks again before a push, a pull request, or a merge. With no handoff file waiting, it plans the next item in the journal |
+
+`/quiver:ship` splits a whole project into phases at the start, builds them one after another, and never pushes; `/quiver:flow` takes one piece of work at a time, tracks it in your project's own journal, and ends it with a pull request.
 
 ### Implementing a Design
 
@@ -352,7 +362,7 @@ The Figma plugin side is a manual import from the bridge's [releases page](https
 
 ## Setup
 
-Quiver writes its working files into your project: specs from `/brainstorm` in `.claude/specs/` (earlier releases used `docs/brainstorms/`), plans in `.claude/plans/`, review reports in `.claude/reports/`, handovers in `.claude/handovers/`, and `/work` progress in `.claude/work/`. They stay out of git with no setup. The first time a skill writes one of these folders in a git repository, it adds the folder to `.git/info/exclude` and prints a line saying so. That file is git's local ignore list for your clone: the folder drops out of `git status`, and no file in the repository changes.
+Quiver writes its working files into your project: specs from `/brainstorm` in `.claude/specs/` (earlier releases used `docs/brainstorms/`), plans in `.claude/plans/`, review reports in `.claude/reports/`, handovers in `.claude/handovers/`, `/work` progress in `.claude/work/`, and `/quiver:flow` handoff files in `.claude/flow/`, along with its journal when your project has none. They stay out of git with no setup. The first time a skill writes one of these folders in a git repository, it adds the folder to `.git/info/exclude` and prints a line saying so. That file is git's local ignore list for your clone: the folder drops out of `git status`, and no file in the repository changes.
 
 To keep a folder in git instead, commit a file in it, or say so in the project's `CLAUDE.md` or `AGENTS.md`. The hook that saves a handover at compaction cannot read those files, so commit a file in `.claude/handovers/` instead. A folder already listed in `.git/info/exclude` stays out of git until you delete its line there.
 

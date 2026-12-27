@@ -1,8 +1,8 @@
 ---
 name: work
 description: "Execute a work plan or specification systematically -- read the plan, set up a branch, implement tasks with continuous testing, commit incrementally, and ship a PR. Use when you have a plan file, spec, or task list ready to execute. --auto answers the routine gates (branch, final commit, PR handoff, workspace cleanup, third failed fix attempt) in advance and stops only for a blocker, a Critical finding, or a merge conflict."
-argument-hint: "<plan file path or task description> [--auto]"
-when-to-use: "user wants to execute a saved plan or implement tasks step by step -- '/work', '/work --auto', 'start implementation', 'execute the plan', 'work through these tasks', 'run the plan without stopping to ask'"
+argument-hint: "<plan file path or task description> [--auto] [--no-commit]"
+when-to-use: "user wants to execute a saved plan or implement tasks step by step -- '/work', '/work --auto', 'start implementation', 'execute the plan', 'work through these tasks', 'run the plan without stopping to ask', 'build the plan but do not commit'"
 ---
 
 # Gather Context
@@ -32,6 +32,8 @@ Execute a work plan, specification, or task list systematically. The focus is on
 **Announce:** "Using the work skill to execute the plan."
 
 **Arguments.** `--auto` anywhere in `$ARGUMENTS` sets **auto mode** for this run. Strip it before Phase 1 reads the rest as a path or description. Auto mode pre-answers the routine gates and nothing else: the branch question in Phase 2 (continue on the current branch), the third failed fix attempt in Phase 3 and in the orchestrator's FAILED handling (accepted and listed; an orchestrated failure's dependents stay paused), the final commit in 5a (committed without the prompt), the handoff in 5b (no review, no PR -- the commands are printed as text), and the workspace in 5c-bis (kept). It answers no question whose answer changes what gets built or deletes something: a plan contradiction (1e), a blocker (Phase 3), an unaddressed Critical finding or unmet acceptance criterion (4c), and a merge conflict stop and ask exactly as they do without the flag. `/quiver:ship` passes it so a run that answered every question up front is not stopped for a routine one; a user can pass it directly for the same effect. Every `AskUserQuestion` site below names its auto-mode branch; a prompt added any other way stalls an auto run.
+
+**`--no-commit`** anywhere in `$ARGUMENTS` means this run writes no commit and leaves every change in the working tree. Strip it before Phase 1 reads the path too. It is independent of `--auto`: either flag works without the other, and where both speak, as in 5a, this one wins. It changes six places: Phase 2 makes no empty first commit; Phase 2.5 takes the sequential path whatever the task count, because the parallel path moves work between worktrees as commits; Phase 3 commits nothing; 4a item 5 lists the changed files instead of blocking; 5a is skipped; and 5b says the changes are in the working tree and asks nothing, because a pull request needs commits.
 
 **Before starting Phase 1**, use the Glob tool to gather plan context silently (do not show results to the user):
 1. `.claude/plans/*.md` -- existing plans
@@ -127,7 +129,7 @@ If the plan contains genuine contradictions (e.g., two steps that conflict, a re
 
 **If git is NOT available (Phase 0 detected `NO_GIT`):** Skip this phase entirely -- proceed to Phase 2.5.
 
-**If the repository has no commit yet** (git is available and the `git log` gather block printed `NO_COMMITS`), no branch exists until something is committed. `git checkout -b` then only renames the commit-less branch, so the default branch never comes into existence, and a later `/quiver:review --base <default branch>` stops because that branch is not found. Settle it before the rules below, with an empty first commit: `git commit --allow-empty --only -m "chore: initial commit"`. `--only` with no paths leaves anything already staged out of it, so the commit holds no file; that is why this skill makes it without asking whether to commit.
+**If the repository has no commit yet** (git is available and the `git log` gather block printed `NO_COMMITS`), no branch exists until something is committed. `git checkout -b` then only renames the commit-less branch, so the default branch never comes into existence, and a later `/quiver:review --base <default branch>` stops because that branch is not found. With `--no-commit`, act as "Create neither" below without asking, stay on `<branch>`, since a new branch would only rename it, print `> This repository has no commit yet and this run makes none, so a review will have no main branch to compare against.`, and go to Phase 2.5. Otherwise settle it before the rules below, with an empty first commit: `git commit --allow-empty --only -m "chore: initial commit"`. `--only` with no paths leaves anything already staged out of it, so the commit holds no file; that is why this skill makes it without asking whether to commit.
 
 - On `main` or `master`: make the commit, print `> This repository had no commit yet, so I made an empty first commit on <branch> for the new branch to start from.`, and create the branch as below.
 - On any other branch there is no main branch to compare against, and its name is the user's choice, so ask, in auto mode too. One `AskUserQuestion`, with `main` first unless `git config --get init.defaultBranch` prints `master`:
@@ -166,6 +168,7 @@ The orchestrator copies the test value into every brief's `Test command:` line. 
 
 Then choose the path; the first line that matches wins:
 
+- **`--no-commit` was passed:** Sequential, whatever the task count. The Reason line says this run makes no commits, and the parallel path needs them to move work between worktrees. Proceed to Phase 3 as in the 1-2 task line below.
 - **No commit yet** (the `git log` gather block printed `NO_COMMITS`, which it also prints outside a git repository, and Phase 2 made no empty first commit): Sequential, whatever the task count. The Reason line says the repository has no commit yet, or that there is no git repository when Phase 0 detected `NO_GIT`. The working branch does not resolve until a first commit exists, and outside a repository there is no branch at all, so every worktree subagent's first step -- switching to that branch -- would come back BLOCKED. That leaves a run outside git and one where the user chose to create no main branch; every other run got its first commit in Phase 2 and takes the rules below.
 - **1-2 tasks:** Sequential. Proceed to Phase 3 with the verification command resolved above. The ledger below is orchestration-path-only; the sequential path keeps TodoWrite unchanged and writes nothing to disk.
 - **3+ tasks:** Parallel orchestration. Resolve the workspace and check for a ledger (below), then follow `skills/work/orchestrator.md`. Skip Phase 3 entirely -- orchestration replaces it.
@@ -213,7 +216,7 @@ Break the plan into TodoWrite tasks (specific, dependency-ordered, with testing 
 
 Every task on this path is subject to the plan's `## Global Constraints` when the plan carries one: a task that cannot be completed without violating a constraint is a blocker, handled by the Blockers rule below.
 
-**Commits:** After each logical unit, commit if the evidence line is a pass and the change is meaningful (`git add <specific files>` -- never `git add .`). Wait if tests fail or the message would say "WIP". Heuristic: "Can I write a message describing a complete, valuable change?" Write each message by the rules in the `# Commit Message Generation` section of `skills/commit/SKILL.md`, read once per run at the first commit.
+**Commits:** After each logical unit, commit if the evidence line is a pass and the change is meaningful (`git add <specific files>` -- never `git add .`). Wait if tests fail or the message would say "WIP". Heuristic: "Can I write a message describing a complete, valuable change?" Write each message by the rules in the `# Commit Message Generation` section of `skills/commit/SKILL.md`, read once per run at the first commit. With `--no-commit`, commit nothing, and print once, at the first task: `> Not committing: every change stays in the working tree.`
 
 **After the last task's pass line,** before its commit, record the tree id as `### Reusing a pass` in `skills/verification/SKILL.md` describes. Phase 4a needs it to quote that pass.
 
@@ -229,7 +232,7 @@ Before shipping, verify the work meets standards.
 2. **Linting passes.** Run the project's lint command if one exists.
 3. **All TodoWrite tasks marked completed.** No tasks left in progress.
 4. **Code follows existing patterns.** No new conventions introduced unless the plan explicitly called for them.
-5. **No uncommitted changes** that belong to this work.
+5. **No uncommitted changes** that belong to this work. With `--no-commit`, list the files this run changed, new files included, instead; this item then never blocks.
 6. **Plan checkboxes updated** (if applicable).
 7. **Post-merge test suite passes** (when orchestration was used): the evidence line from item 1 covers the merged result, so do not run the command a second time for this item; all worktree branches merged with no unresolved conflicts.
 
@@ -288,6 +291,8 @@ If Phase 1 identified this as a review-fix plan and the review report was succes
 
 **Skip it too when `/quiver:ship` started this run and its review will follow.** Both must hold: the `ship` skill invoked `/work` in this conversation (`--auto` alone does not show that, because a user can pass it), and git is available with a `main` or `master` branch that resolves. `/quiver:ship` then runs `/quiver:review` on this branch next. Without git or such a branch it skips that review, so this phase stays.
 
+**Skip it too when `/quiver:flow` started this run**, which means that skill invoked `/work` in this conversation: its own review follows.
+
 For **non-review-fix plans** with large, risky, or security-sensitive changes, consider dispatching review agents. Discover available review agents by scanning `agents/review/*.md` and dispatch them in parallel -- one `Agent` call per agent, all in a single response, the way `skills/review/SKILL.md` Step 2 does it. The scan skips `finding-verifier`, which needs a finding and a reviewed commit that this phase never supplies.
 
 **Do not use review agents by default.** Tests + linting + pattern-following is sufficient for most work. Reserve agent reviews for:
@@ -309,11 +314,17 @@ Check whether files changed after the pass 4a printed: a lint command that fixed
 
 #### 5a -- Final commit
 
-If there are uncommitted changes after Phase 4, stage the relevant files (specific files only -- never `git add .`) then invoke the `commit` skill. If the user cancels, do not re-ask or proceed to 5b. In auto mode, commit directly instead of delegating to the prompt, writing the message by the same `# Commit Message Generation` section of `skills/commit/SKILL.md` that Phase 3 commits under.
+With `--no-commit`, skip this step.
+
+If there are uncommitted changes after Phase 4, stage the relevant files (specific files only -- never `git add .`) then invoke the `commit` skill. If the user cancels, do not re-ask or proceed to 5b. When `/quiver:flow` started this run (the 4d test), the question is still asked, and a cancel goes on to 5c and 5d instead of stopping, so the build is recorded as done. In auto mode, commit directly instead of delegating to the prompt, writing the message by the same `# Commit Message Generation` section of `skills/commit/SKILL.md` that Phase 3 commits under.
 
 When a commit hook changed files during that commit, the tested code is not the committed code: run the resolved test command once more, print the new evidence line, and record its tree id. A failure goes back to 4a.
 
 #### 5b -- Create PR
+
+With `--no-commit`, print `> The changes are in the working tree, not committed. A pull request needs commits, so none is offered here.`, print no review command and ask nothing, in auto mode too, then move to 5c. The last paragraph of this step still holds.
+
+When `/quiver:flow` started this run (the 4d test), print neither the review command nor the question below and move to 5c: that skill runs the review and asks about the pull request itself. The last paragraph of this step still holds.
 
 After committing (or if all commits were already made during Phase 3), print the review command as text:
 > Review before merging: /quiver:review --base <default branch> --run-checks

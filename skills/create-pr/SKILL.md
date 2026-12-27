@@ -238,6 +238,8 @@ After successful PR creation, display:
 
 Extract the PR URL from the `gh pr create` output (it prints the URL to stdout).
 
+This output ends `/create-pr`. It does not end the turn when another skill loaded `/create-pr` through the Skill tool: check whether a skill invoked it and follow its continuation step.
+
 ---
 
 # Error Handling
