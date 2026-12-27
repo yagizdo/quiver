@@ -12,12 +12,13 @@ Reference skill read by every skill that writes into one of the directories belo
 
 | Directory | Written by |
 |-----------|------------|
-| `.claude/plans/` | `/plan`, `/quiver:design` (with `assets/` for its screenshots), `/design-fix` (`assets/` only), `/quiver:ship` |
-| `.claude/reports/` | `/quiver:review` (default location only), `/senior-review`, `/quiver:ship` |
+| `.claude/plans/` | `/plan`, `/quiver:design` (with `assets/` for its screenshots), `/design-fix` (`assets/` only), `/quiver:ship`, `/quiver:flow` |
+| `.claude/reports/` | `/quiver:review` (default location only), `/senior-review`, `/quiver:ship`, `/quiver:flow` |
 | `.claude/specs/` | `/brainstorm`, `/quiver:ship` (one spec per phase), and `visual-companion` mockups copied beside a spec |
 | `.claude/handovers/` | `/handover`, the PostCompact hook |
 | `.claude/work/` | `/work` and its orchestrator |
 | `.claude/ship/` | `/quiver:ship` |
+| `.claude/flow/` | `/quiver:flow` |
 
 A review written to a path the user chose with `--output` or `--set-output` is the user's location, not one of these, and the rule does not apply to it.
 

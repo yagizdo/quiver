@@ -79,6 +79,7 @@ CONSUMERS=(
   skills/design-fix/SKILL.md
   skills/work/orchestrator.md
   skills/ship/SKILL.md
+  skills/flow/SKILL.md
 )
 for c in "${CONSUMERS[@]}"; do
   if [ ! -f "$REPO_ROOT/$c" ]; then
