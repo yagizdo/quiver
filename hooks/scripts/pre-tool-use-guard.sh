@@ -122,7 +122,13 @@ case "$COMMAND" in
   *'<<'*) COMMAND="${COMMAND%%<<*}" ;;
 esac
 
-SEGMENTS="$(printf '%s\n' "$COMMAND" | tr ';&|()`' '\n\n\n\n\n\n')"
+# NAME=$(mktemp ...) would lose its value at the parens, so the substitution is replaced by a marker
+# first. Plain words only: a pipe, || or $(...) inside can print a path that mktemp did not create.
+MKTEMP_OUT="$(printf '\010mktemp')"
+# shellcheck disable=SC2016
+SED_MKTEMP='s|=\("\{0,1\}\)\$(mktemp\( [-A-Za-z0-9_./ ]*\)\{0,1\})|=\1'"$MKTEMP_OUT|g"
+
+SEGMENTS="$(printf '%s\n' "$COMMAND" | sed "$SED_MKTEMP" | tr ';&|()`' '\n\n\n\n\n\n')"
 
 # Directories a build regenerates. Deleting one costs a rebuild, not work, so these stay silent --
 # otherwise the guard prompts on the single most common legitimate rm -rf and gets muted wholesale.
@@ -173,6 +179,22 @@ is_catastrophic_target() {
 TEMP_VARS=" "
 NONTEMP_VARS=" "
 
+# Names holding what mktemp printed. mktemp never prints a path that already existed, so `rm -rf "$d"`
+# loses nothing. When it fails it prints nothing: "$d"/* is then /*, $d/x is /x, and `find $d`
+# searches the current directory. So only the bare variable is temp, and never for find.
+# is_temp_target sets WHOLE_ONLY when its answer rests on such a name; record_temp passes it on.
+MKTEMP_VARS=" "
+WHOLE_ONLY=0
+ALLOW_MKTEMP=1
+
+record_temp() {
+  if [ "$WHOLE_ONLY" -eq 1 ]; then
+    MKTEMP_VARS="$MKTEMP_VARS$1 "
+  else
+    TEMP_VARS="$TEMP_VARS$1 "
+  fi
+}
+
 # A temp root holds disposable output by definition, and AI tools write and delete scratch output
 # there on most long tasks -- a prompt on each one gets approved unread, and then the prompt on a
 # project delete does too. A target strictly below a temp root, or a $NAME / ${NAME} target whose
@@ -184,6 +206,7 @@ is_temp_target() {
   TT="${1//[\"\']/}"
   case "$TT" in *..*|*[\*\?\[]*|*//*) return 1 ;; esac
   case "$TT" in
+    "$MKTEMP_OUT") WHOLE_ONLY=1; return 0 ;;
     /tmp/?*|/private/tmp/?*|/var/folders/?*|/private/var/folders/?*) return 0 ;;
     \$*) ;;
     *) return 1 ;;
@@ -201,6 +224,17 @@ is_temp_target() {
     *) return 1 ;;
   esac
   case "$NONTEMP_VARS" in *" $TV "*) return 1 ;; esac
+  case "$MKTEMP_VARS" in
+    *" $TV "*)
+      # TMPDIR, PWD and OLDPWD already hold a real directory when the assignment did not run.
+      case "$TV" in TMPDIR|PWD|OLDPWD) return 1 ;; esac
+      if [ -n "$TT" ] || [ "$ALLOW_MKTEMP" -eq 0 ]; then
+        return 1
+      fi
+      WHOLE_ONLY=1
+      return 0
+      ;;
+  esac
   case "$TEMP_VARS" in
     *" $TV "*) return 0 ;;
     *) return 1 ;;
@@ -323,7 +357,8 @@ classify_segment() {
   while [ $# -gt 0 ]; do
     case "$1" in
       [A-Za-z_]*=*)
-        case "${1%%=*}" in *[!A-Za-z0-9_]*) break ;; esac
+        N="${1%%=*}"
+        case "${N%+}" in *[!A-Za-z0-9_]*) break ;; esac
         ASSIGNS="$ASSIGNS $1"
         shift
         ;;
@@ -332,10 +367,13 @@ classify_segment() {
   done
   if [ $# -eq 0 ]; then
     for A in $ASSIGNS; do
-      if is_temp_target "${A#*=}"; then
-        TEMP_VARS="$TEMP_VARS${A%%=*} "
+      N="${A%%=*}"
+      WHOLE_ONLY=0
+      # NAME+= can append /.. to a temp path, so it always counts as a non-temp write.
+      if [ "$N" = "${N%+}" ] && is_temp_target "${A#*=}"; then
+        record_temp "$N"
       else
-        NONTEMP_VARS="$NONTEMP_VARS${A%%=*} "
+        NONTEMP_VARS="$NONTEMP_VARS${N%+} "
       fi
     done
     return
@@ -357,6 +395,7 @@ classify_segment() {
       LOOP_TEMP=0
       if [ $# -gt 3 ]; then
         LOOP_TEMP=1
+        WHOLE_ONLY=0
         shift 3
         for W in "$@"; do
           normalize_target "$W"
@@ -366,7 +405,7 @@ classify_segment() {
         done
       fi
       if [ "$LOOP_TEMP" -eq 1 ]; then
-        TEMP_VARS="$TEMP_VARS$N "
+        record_temp "$N"
       else
         NONTEMP_VARS="$NONTEMP_VARS$N "
       fi
@@ -587,6 +626,7 @@ classify_segment() {
     # in front it is everyday cleanup and stays silent. -maxdepth counts as a filter: it bounds the
     # delete, and refusing `find ~ -maxdepth 1 -type f -delete` as a home wipe would be false.
     TARGETS=""
+    ALLOW_MKTEMP=0
     DIRS_ONLY=0
     while [ $# -gt 0 ]; do
       case "$1" in

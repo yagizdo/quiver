@@ -207,6 +207,13 @@ run_case 'rm -rf src'    ask
 run_case 'rm -rf .'      ask
 run_case 'rm -r -f data' ask
 
+# mktemp prints the path of something it has just created, so the variable holding it is disposable.
+run_case 'd=$(mktemp -d); echo x > "$d/f"; rm -rf "$d"'                 silent
+run_case 'd="$(mktemp -d /tmp/x.XXXX)" && cd "$d" && rm -rf $d'         silent
+run_case 'a=$(mktemp -d); b=$(mktemp); rm -rf "$a" "${b}"'               silent
+run_case 'd=$(mktemp -d); t=$d; rm -rf $t'                              silent
+run_case 'd=$(mktemp -d); for x in "$d" dist; do rm -rf "$x"; done'     silent
+
 echo ""
 echo "=== 4b. Temp roots: only below one, and only through a variable proven to hold one ==="
 run_case 'rm -rf /tmp'                                ask
@@ -219,6 +226,25 @@ run_case 'rm -rf $SP/x'                               ask
 run_case 'SP=/Users/me/proj && rm -rf $SP'            ask
 run_case 'SP=/tmp/a && SP=/Users/me/p && rm -rf $SP'  ask
 run_case 'SP=/tmp/a && rm -rf $SPX'                   ask
+# When mktemp fails it prints nothing and $d is empty: "$d"/* is then /*, and find $d searches the
+# current directory. Only the variable on its own is harmless empty.
+run_case 'd=$(mktemp -d); rm -rf "$d"/*'                                ask
+run_case 'd=$(mktemp -d); rm -rf $d/'                                   ask
+run_case 'd=$(mktemp -d); rm -rf "$d/out"'                              ask
+run_case 'd=/tmp/a; d=$(mktemp -d); rm -rf "$d/out"'                    ask
+run_case 'd=$(mktemp -d); t=$d; rm -rf "$t/out"'                        ask
+run_case 'd=$(mktemp -d); for x in "$d"; do rm -rf "$x/out"; done'      ask
+run_case 'd=$(mktemp -d); find $d -delete'                              ask
+# Only the output of mktemp itself counts, and only while nothing else wrote the name.
+run_case 'd=$(mktemp -d); d=$PWD; rm -rf "$d"'                          ask
+run_case 'd=$(dirname $(mktemp -d)); rm -rf "$d"'                       ask
+run_case 'd=$(mktemp -d || pwd); rm -rf "$d"'                           ask
+run_case 'd=$(mktemp -d)/../..; rm -rf "$d"'                            ask
+run_case 'd=$(mktemp -d); d+=/../..; rm -rf "$d"'                         ask
+run_case 'd=$(mktemp -d); rm -rf "$d" src'                              ask
+run_case 'd=$(mktemp -d); rm -rf "$d" ~'                                deny
+# TMPDIR holds the whole temp root when the assignment did not run.
+run_case 'test -n "$X" && TMPDIR=$(mktemp -d); rm -rf "$TMPDIR"'        ask
 # Segmentation drops && and ||, so the write that ran is unknown; any non-temp write keeps the ask.
 run_case '[ -d "$OUT" ] && SP=$PWD || SP=/tmp/s; rm -rf $SP' ask
 # export and read write the variable in a form the assignment recorder does not see.
