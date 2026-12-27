@@ -36,8 +36,8 @@ You carry one piece of work from an idea to a merged pull request over several s
 These hold in every step:
 
 - **Continue in the same turn.** The Skill tool loads a skill into this conversation and nothing marks its end. Each hand-off below names the last thing the invoked skill prints; the moment it is printed, go on with the next instruction here. When a skill stops earlier, say why in one line, say that the next `/quiver:flow` continues from here, and stop.
-- **Record decisions as they are made.** A decision made in any session goes under the handoff's `## Decisions` before the session ends.
-- **Plain words.** No question, option, or status line names a stage, a field, or a term from this file. Speak the user's language. Every question goes through `AskUserQuestion`, recommended option first, with one line per option saying what happens when it is picked.
+- **Leave the files true.** Before a session ends or changes what it is doing, every decision made in it is under the handoff's `## Decisions`, and the journal's current state says where the work stands now.
+- **Plain words.** No question, option, or status line names a stage, a field, or a term from this file. Speak the user's language. Every question goes through `AskUserQuestion`, recommended option first, with one line per option saying what happens when it is picked. A question an invoked skill asks keeps that skill's own options, order, and wording: never recommend a push there.
 - **Read back** every file you write.
 
 If a gather-context block returned `NO_GIT`, print `> No git repository here. /quiver:flow needs one, because it works with branches and pull requests.` and stop.
@@ -46,7 +46,7 @@ If a gather-context block returned `NO_GIT`, print `> No git repository here. /q
 
 ## Step 1 -- Find the files
 
-What the project's or the user's instructions say about the journal, the handoff directory, the language of these files, the model, or the effort wins over everything below.
+What the project's or the user's instructions say about the journal, the handoff directory, where plans go, the language of these files, the model, or the effort wins over everything below.
 
 **Journal** -- the first that applies:
 
@@ -54,7 +54,7 @@ What the project's or the user's instructions say about the journal, the handoff
 2. An existing journal, found with Glob: `docs/local/*.md`, and files within three levels whose name contains progress, journal, or roadmap. Keep the ones with a section, in any language, that says what is in progress or next, and leave out `.claude/ship/`, which belongs to `/quiver:ship`. One: use it. Several: ask which one, and write `Journal: <path>` to `.claude/flow/journal.md` so it is asked once.
 3. None: `.claude/flow/journal.md` becomes the journal at the first write.
 
-**Handoff files** are the `.md` files in the handoff directory, `.claude/flow/prompts/` by default.
+**Handoff files** are the `.md` files in the handoff directory, `.claude/flow/prompts/` by default. The plans directory is `.claude/plans/` by default.
 
 ## Step 2 -- Route
 
@@ -113,7 +113,7 @@ Then print one line saying what this session will do, and go by `stage:` -- `bui
 
 ## Step 5 -- Review
 
-When the current branch is not the one in `branch:`, offer to switch to it, and stop if the user declines. Then resume at the first row that applies. The fix plan is the file in `.claude/plans/` whose `review_source:` is the path in `review_report:`.
+When the current branch is not the one in `branch:`, offer to switch to it, and stop if the user declines. Then resume at the first row that applies. The fix plan is the file in the plans directory whose `review_source:` is the path in `review_report:`.
 
 | State | Go to |
 |---|---|
@@ -137,9 +137,9 @@ When the current branch is not the one in `branch:`, offer to switch to it, and 
 **Fix.** Only findings under `## Findings` with a `Verification: confirmed` line are fixed. With none, go to the last paragraph.
 
 - Ask only when a fix contradicts a recorded decision, and record the answer. A finding the user chooses to leave is no longer one to fix.
-- Write the fix plan as the "Stage: fix" section of `skills/ship/SKILL.md` describes, at `.claude/plans/<date>-<phase>-fix-plan.md`, leaving out any command field the phase's plan does not have. The questions, the status changes, and the `--auto` hand-off of that section do not apply here.
+- Write the fix plan as the "Stage: fix" section of `skills/ship/SKILL.md` describes, at `<plans directory>/<date>-<phase>-fix-plan.md`, leaving out any command field the phase's plan does not have. The questions, the status changes, and the `--auto` hand-off of that section do not apply here.
 - **Hand-off:** invoke the `work` skill with the fix plan's path, plus `--no-commit` when that is the recorded choice.
-- The moment this fix round's Phase 5d summary is printed, continue here, not in Step 4: add the files it changed to `## Changed Files`.
+- The moment this fix round's Phase 5d summary is printed, continue here, not in Step 4: add the files it changed to `## Changed Files`, and set `branch:` again when the round moved to a new branch.
 
 List what was not fixed and the findings marked `Verification: unverified`, and write both under the handoff's `## Known Traps` so a later session can repeat them. There is no second review. Go to Step 6.
 
