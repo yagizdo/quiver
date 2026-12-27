@@ -27,6 +27,10 @@ when-to-use: "user wants to build a project in phases or run its next phase -- '
 !`git rev-parse --show-toplevel 2>/dev/null || echo "NO_GIT"`
 ```
 
+```
+!`git rev-parse --verify --abbrev-ref origin/HEAD 2>/dev/null || echo "NO_DEFAULT_BRANCH"`
+```
+
 ---
 
 # Instructions
@@ -45,7 +49,7 @@ Proceed normally. Init and the phase questions work without git; `/work` degrade
 - If git available: take the last path segment from the `git rev-parse --show-toplevel` output (e.g., `/Users/alice/projects/my-app` -> `my-app`).
 - If NO_GIT: use the basename of the current working directory from shell context.
 
-Use `<project>` as the derived name throughout the skill. With git, `<default branch>` is `main` or `master`, whichever `git rev-parse --verify` resolves.
+Use `<project>` as the derived name throughout the skill. With git, `<default branch>` is the name the `origin/HEAD` block above printed, without `origin/`; when that block printed `NO_DEFAULT_BRANCH`, it is the first of `main`, `master`, `develop`, and `trunk` that `git rev-parse --verify` resolves. When no local branch has that name, commands take `origin/<name>` in its place, except a switch to it.
 
 ## Step 0.5 -- Argument Parsing
 
@@ -334,7 +338,7 @@ Decide whether the build runs in this session or in a fresh one. This is the onl
 
 Ship implements nothing here: it hands the plan to `/work`.
 
-**Stay on the branch ship started on.** Ship creates no branch. Started on `main` or `master`, `/work` Phase 2 creates the feature branch itself; started on a feature branch, its auto mode continues there. Do not switch branches to pre-empt either case.
+**Stay on the branch ship started on.** Ship creates no branch. Started on `<default branch>`, `main`, `master`, `develop`, or `trunk`, `/work` Phase 2 creates the feature branch itself; started on a feature branch, its auto mode continues there. Do not switch branches to pre-empt either case.
 
 **Hand off.** Print `> Writing the code now. This runs until every task is done or one needs you.` Invoke the `work` skill through the Skill tool with the plan path and `--auto` as its arguments (`/work <plan path> --auto`). The Skill tool does not run `/work` and come back: it loads `skills/work/SKILL.md` into this conversation as a message, the run continues here under `/work`'s instructions, and nothing signals its end -- `/work` ends at its Phase 5d summary. `/work` loads the file as a plan (its Case A path), resolves the verification command per `skills/verification/SKILL.md`, follows `skills/tdd/SKILL.md` on every task under its three-attempt fix cap, lets a subagent make the small wiring edits a task needs outside its file list and report them as discovered, commits per task, and in auto mode answers its routine gates: it continues on the current branch, commits the final leftovers, prints `/quiver:review` and `/create-pr` as text instead of running them, and keeps its workspace. It still stops for a blocker or a merge conflict; when it does, that question is the user's, not ship's -- never answer it for them. A task still failing after its third run is accepted and listed, on both of `/work`'s paths, never retried by ship.
 
@@ -376,7 +380,7 @@ Write the three lines under `## Measurements` (`- <date> build: ...`, `- <date> 
 
 ## Stage: review
 
-Without git, or when neither `main` nor `master` resolves (the user told `/work` to create no main branch in a repository with no commit), skip this stage and the fix stage: write `stage: done` with a `## Log` line saying the branch could not be reviewed and why, and go to the done stage.
+Without git, or when no `<default branch>` was found (for example, the user told `/work` to create no main branch in a repository with no commit), skip this stage and the fix stage: write `stage: done` with a `## Log` line saying the branch could not be reviewed and why, and go to the done stage.
 
 Before the review writes its report, apply the keep-local rule in `skills/local-files/SKILL.md` to `.claude/reports/`: the review applies it only to its own default location, and ship names the directory explicitly below.
 

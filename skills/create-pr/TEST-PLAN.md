@@ -8,7 +8,7 @@
 
 **Expected behavior:**
 1. Skill runs the six git shell blocks and stops with a clear message if any of: not a git repo, no remote, dirty working tree.
-2. Skill resolves the base branch via the priority order (`--base` flag > `origin/HEAD` > `main` > `master` > `develop` > prompt).
+2. Skill resolves the base branch via the priority order (`--base` flag > `origin/HEAD` > `main` > `master` > `develop` > `trunk` > prompt).
 3. Skill pushes the branch (`git push` with upstream, otherwise `git push -u origin <branch>`).
 4. Skill builds a title (<= 72 chars, imperative mood) and a body sized by the Step 3 questions, carrying only the sections that answer one of them, prints both to chat (body in a fenced block), then asks via `AskUserQuestion` with a one-line question and `Create PR / Create as Draft / Edit / Cancel`.
 5. With `--draft`, skill skips the prompt and runs `gh pr create --draft ...`.
