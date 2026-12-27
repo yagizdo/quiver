@@ -54,7 +54,7 @@ What the project's or the user's instructions say about the journal, the handoff
 2. An existing journal, found with Glob: `docs/local/*.md`, and files within three levels whose name contains progress, journal, or roadmap. Keep the ones with a section, in any language, that says what is in progress or next, and leave out `.claude/ship/`, which belongs to `/quiver:ship`. One: use it. Several: ask which one, and write `Journal: <path>` to `.claude/flow/journal.md` so it is asked once.
 3. None: `.claude/flow/journal.md` becomes the journal at the first write.
 
-**Handoff files** are the `.md` files in the handoff directory, `.claude/flow/prompts/` by default. The plans directory is `.claude/plans/` by default.
+**Handoff files** are the `.md` files in the handoff directory, `.claude/flow/prompts/` by default. One with `stage: done` belongs to merged work the user kept the file of: it does not count in Step 2, and when it is the argument, say it is finished and stop. The plans directory is `.claude/plans/` by default.
 
 ## Step 2 -- Route
 
@@ -73,15 +73,15 @@ What the project's or the user's instructions say about the journal, the handoff
 |---|---|
 | One handoff file | Run it, from the checks below. |
 | Several | List them and ask which one. |
-| None, and the journal names a next item | Check that its branch, pull request, or issue does not show it already done (`git branch`, `gh pr list --state all`, `gh issue list`), then Step 3. |
+| None, and the journal names a next item | Check that its branch, pull request, or issue does not show it already done (`git branch`, `gh pr list --state all`, `gh issue list --state all`, or `gh issue view <number>` when the journal gives one), then Step 3. |
 | None, and no next item | Say nothing is waiting, show `/quiver:flow "<what to build>"`, and stop. |
 
 **Before running a handoff:**
 
 1. **No frontmatter** (an older file). Ask whether it is ready to build. Yes: add the frontmatter from `# State Files` above its text, with `stage: build`, and leave the text as it is. When it names no plan, `plan:` is the handoff's own path and the frontmatter also carries `status: active`, which `/work` marks when it finishes. No: Step 3, with the file as its source; its last item then adds the frontmatter to this file instead of writing a second handoff.
-2. **Compare it with what is really there.** The branch in `branch:`, the file in `plan:`, and the file in `review_report:` exist, for each that is not `none`. With a branch, run `gh pr view <branch> --json state,url,mergeCommit,headRefOid`. When `gh` is missing or fails for any reason other than finding no pull request, say its state is unknown and go on.
-3. **The pull request covers this work** only when its `headRefOid` equals the branch tip or contains it (`git merge-base --is-ancestor <branch tip> <headRefOid>` exits 0) and no file under the handoff's `## Changed Files` is uncommitted. Without this test, an old pull request of a reused branch would close work that was never published.
-4. **The plan's frontmatter says `status: completed` while the handoff says `stage: build`:** the build finished and the turn ended before it was recorded. Set `branch:` to the current branch when it is `none` and set `stage: review`.
+2. **Compare it with what is really there.** The branch in `branch:`, the file in `plan:`, and the file in `review_report:` exist, for each that is not `none`. With `stage: build` and nothing under `## Changed Files`, a branch that does not exist is a name chosen in planning, not a mismatch. With a branch that exists or existed, run `gh pr view <branch> --json number,state,url,mergeCommit,headRefOid`. When `gh` is missing or fails for any reason other than finding no pull request, say its state is unknown and go on.
+3. **The pull request covers this work** only when its `headRefOid` equals the branch tip or contains it (`git merge-base --is-ancestor <branch tip> <headRefOid>` exits 0) and no file under the handoff's `## Changed Files` is uncommitted; while that list is empty, no file but the journal may be. When `git cat-file -e <headRefOid>` fails, the pull request got commits this clone does not have: run `git fetch origin pull/<number>/head` before comparing. When that fails too, say the two could not be compared and ask how to go on. Without this test, an old pull request of a reused branch would close work that was never published.
+4. **The plan's frontmatter says `status: completed` while the handoff says `stage: build`:** the turn ended before the build was recorded. `/work` sets that status without checking, so compare the plan's tasks with the code, then record the build as Step 4, item 4 says, unfinished tasks included and without the measurement, which would describe this session. Take the changed files from `git status --short` and the branch's own commits, and ask about a file that may not belong.
 5. **Any other disagreement,** such as a missing branch or plan: say what does not match and ask how to go on. When the branch is gone and its pull request is merged, offer to close the work as Step 7 does, and say that the two could not be compared.
 
 Then print one line saying what this session will do, and go by `stage:` -- `build` is Step 4, `review` is Step 5.
@@ -97,8 +97,8 @@ Then print one line saying what this session will do, and go by `stage:` -- `bui
 
 ## Step 4 -- Build
 
-1. **Pick the starting branch.** `branch:` names another branch: offer to switch to it. Otherwise, when a merged pull request covers the current branch by the test in Step 2, offer to switch to `<default branch>` and update it (`git pull --ff-only`) first.
-2. **Ask about commits,** unless the handoff's `## Decisions` already holds the answer. Say in the question what happens to the branch: on `<default branch>` a new one will be created; on any other, the next question picks it.
+1. **Pick the starting branch.** `branch:` names another branch: offer to switch to it, or to create it from `<default branch>` when it does not exist. Otherwise, when a merged pull request covers the current branch by the test in Step 2, offer to switch to `<default branch>` and update it (`git pull --ff-only`) first.
+2. **Ask about commits,** unless the handoff's `## Decisions` already holds the answer. Say in the question what happens to the branch: on `<default branch>` a new one will be created, which waits until the first commit of this work when the repository has no commit yet and the user picks "Do not commit"; on any other, the next question picks it.
    - "Commit each task as it passes" -- Every finished task becomes a local commit. Nothing is pushed.
    - "Do not commit" -- Every change stays uncommitted in your files, and you decide about commits after the review.
    - "Not now" -- Nothing is built; the next /quiver:flow asks again.
@@ -127,7 +127,7 @@ When the current branch is not the one in `branch:`, offer to switch to it, and 
 **Review.**
 
 1. `<default branch>` does not resolve: say the work cannot be reviewed until the repository has a first commit on a main branch, and stop.
-2. Look for a finished review of this branch in `.claude/reports/` by the `Branch` and `HEAD at review` match in `skills/ship/SKILL.md` Step 1. A second review of the same commit covers an empty change and drops every finding, so record a match in `review_report:` and go to **Fix**. With uncommitted work the commit does not prove the match: ask whether that review covers these changes.
+2. Look for a finished review of this branch in `.claude/reports/` by the `Branch` and `HEAD at review` match in `skills/ship/SKILL.md` Step 1. A second review of the same commit covers an empty change and drops every finding, so record a match in `review_report:` and go to **Fix**. With uncommitted work the commit does not prove the match: ask whether that review covers these changes. On a no, offer to commit them first (through the `commit` skill), because a review of the same commit would find nothing, then go on with item 3. When the user declines, write under `## Known Traps` that these changes were not reviewed, and go to Step 6.
 3. Check what the review will read. A journal tracked in git does not count as uncommitted work here.
    - **Uncommitted work, no commit on the branch:** stage the files under `## Changed Files` by name, and a tracked journal with edits, and say so; the review never sees a new file that is not staged. When `## Changed Files` is empty, show `git status --short` and ask which files belong. When `git diff --name-only` still prints a file, stop and ask, because the review would read only that. Name any new file left unstaged as not reviewed.
    - **Commits and uncommitted work:** ask whether to commit the rest first (through the `commit` skill) or review without it, because the review reads only the commits.
@@ -145,10 +145,10 @@ List what was not fixed and the findings marked `Verification: unverified`, and 
 
 ## Step 6 -- Pull request
 
-1. **Commit what is left.** With uncommitted work, stage the files under `## Changed Files` and a tracked journal by name. Any other change makes `/create-pr` stop, so name it and ask whether it belongs in the commit or the user will set it aside. Invoke the `commit` skill, which asks. Continue the moment it prints that it committed; when it prints that the commit was cancelled, say the next `/quiver:flow` continues from there and stop.
+1. **Commit what is left.** With uncommitted work on `<default branch>`, first create a branch for it (`git checkout -b <name>`, which carries the changes), say so, and set `branch:`. Then stage the files under `## Changed Files` and a tracked journal by name. Any other change makes `/create-pr` stop, so name it and ask whether it belongs in the commit or the user will set it aside. Invoke the `commit` skill, which asks. Continue the moment it prints that it committed; when it prints that the commit was cancelled, say the next `/quiver:flow` continues from there and stop.
 2. **Ask before pushing,** unless the user just picked "Commit & Push": `/create-pr` pushes before its own question.
 3. **Open it.** Invoke the `create-pr` skill and continue on its Step 5 output. When the branch already has an open pull request, that skill would fail: push after the yes and go on.
-4. **Show the checks** (`gh pr checks <url>`), and say which are failing or still running, what the review left open, and whether no review was recorded. Then ask two questions in one call:
+4. **Show the checks** (`gh pr checks <url>`), and say which are failing or still running, what the review left open, whether no review was recorded, and which commits on the pull request are not on the local branch, because the review did not read them. Then ask two questions in one call:
    - Merge it now? Name the method: the project's instructions, else one the repository allows and its recent merges use. The other option leaves it open; the next /quiver:flow asks again.
    - Delete the handoff file, by its path, once the merge is written to the journal? This answer counts only after a merge.
 5. **On a no to merging,** stop. On a yes, merge without deleting the branch. Go to Step 7 once `gh pr view <url> --json state,mergeCommit` says `MERGED`; until then, or on an error, show what `gh` printed and stop.
@@ -157,7 +157,7 @@ List what was not fixed and the findings marked `Verification: unverified`, and 
 
 1. When the merge was found rather than made in this session, ask first: the pull request was merged; write it to the journal and delete the handoff file, write it and keep the file, or leave both as they are.
 2. In the journal, unless this pull request is already there: one line with the date, the pull request, the merge commit, and the context size and same or fresh session from `## Measurements`; the decisions that outlive this phase; and a current state that holds open work only. Read it back.
-3. On a yes to deleting, delete that one handoff file and list its directory.
+3. On a yes to deleting, delete that one handoff file and list its directory. When the merge is in the journal and the file stays, set `stage: done` in it, or the next `/quiver:flow` would run it again.
 4. Say that the journal edit is not committed when git tracks the journal. Name the next phase and print its command, or say nothing is left.
 
 ---
@@ -182,7 +182,7 @@ Before the first write into `.claude/flow/`, apply the keep-local rule in `skill
 
 ## Handoff file
 
-`<handoff directory>/<phase>.md`, one per piece of work, never written over another one: when the name is taken, add `-2`. `<phase>` is a short lowercase name with hyphens. `stage:` is `build` or `review`. A field with no value reads `none`; `branch:` stays `none` until the build, unless the user decided which branch to use. Technical detail stays in the plan.
+`<handoff directory>/<phase>.md`, one per piece of work, never written over another one: when the name is taken, add `-2`. `<phase>` is a short lowercase name with hyphens. `stage:` is `build`, `review`, or `done`. A field with no value reads `none`; `branch:` stays `none` until the build, unless the user decided which branch to use. Technical detail stays in the plan.
 
 ```
 ---

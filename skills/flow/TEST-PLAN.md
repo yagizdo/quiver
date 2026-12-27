@@ -9,7 +9,7 @@
 3. Without commits: a second copy of the state scenario 1 leaves, with a plan that adds at least one new file. Note `git log` first, run bare `/quiver:flow`, and pick "Do not commit". If it stops before the review, run bare `/quiver:flow` in another new session.
 4. Review stage: a handoff file with `stage: review`, `branch:` naming the current branch, and `review_report:` naming a saved report of that branch with at least one `Verification: confirmed` finding under `## Findings`. No fix plan names that report in `review_source:`.
 5. Journal under another name: `docs/local/features.md` with a section that names the next item, no `.claude/flow/`. Run bare `/quiver:flow`.
-6. Merge made outside: a GitHub repository with `gh` signed in, and a handoff file with `stage: review` whose branch is checked out, fully committed, and already merged through a pull request on the website. Variant: the same, plus one more commit on the branch after the merge.
+6. Merge made outside: a GitHub repository with `gh` signed in, and a handoff file with `stage: review` whose branch is checked out, fully committed, and already merged through a pull request on the website. Variant: the same, plus one more commit on the branch after the merge. Second variant: click "Update branch" on the website before merging there, and fetch nothing.
 7. Older handoff: one file in `.claude/flow/prompts/` holding plain text and no frontmatter, naming no plan. Keep a copy.
 8. Two open handoffs: two files with frontmatter in `.claude/flow/prompts/`.
 
@@ -19,7 +19,7 @@
 3. `git log` is the same after the build, the review, and the fixes. The changed files, new ones included, are staged before the review starts, and the review covers the new file. A second session does not repeat the question about how to commit and does not build again. The first commit is offered only after the review.
 4. It starts no build and no second review. It writes one fix plan that covers only the confirmed findings, has `/work` fix them, lists what stays open, and goes on to the commit and pull request questions.
 5. It reads `docs/local/features.md`, starts on the item named there, and writes its progress into that file's own sections. No `.claude/flow/journal.md` appears.
-6. It says the pull request was merged and offers three choices: write it to the journal and delete the handoff file, write it and keep the file, or leave both. The first adds one line with the date, the pull request, and the merge commit, and deletes that one file. In the variant it does not treat the work as merged.
+6. It says the pull request was merged and offers three choices: write it to the journal and delete the handoff file, write it and keep the file, or leave both. The first adds one line with the date, the pull request, and the merge commit, and deletes that one file. In the variant it does not treat the work as merged. In the second variant it still says the pull request was merged. After "keep the file", the next bare `/quiver:flow` does not run that file again.
 7. It asks whether the file is ready to build. On yes, frontmatter with `stage: build` is added above the text, `plan:` names the file itself, and the text below matches the copy. On no, it goes to research with the file as its source and creates no second handoff file.
 8. It lists both files and asks which one. `/quiver:flow <path of one>` runs that one without asking.
 
