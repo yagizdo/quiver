@@ -232,7 +232,7 @@ Before shipping, verify the work meets standards.
 2. **Linting passes.** Run the project's lint command if one exists.
 3. **All TodoWrite tasks marked completed.** No tasks left in progress.
 4. **Code follows existing patterns.** No new conventions introduced unless the plan explicitly called for them.
-5. **No uncommitted changes** that belong to this work. With `--no-commit`, list the files this run changed, new files included, instead; this item then never blocks.
+5. **No uncommitted changes** that belong to this work. With `--no-commit`, list the files this run changed, new files included, instead; this item then never blocks. A folder that Worktree Cleanup in `skills/work/orchestrator.md` kept does not block here; 5d lists it.
 6. **Plan checkboxes updated** (if applicable).
 7. **Post-merge test suite passes** (when orchestration was used): the evidence line from item 1 covers the merged result, so do not run the command a second time for this item; all worktree branches merged with no unresolved conflicts.
 
@@ -365,6 +365,7 @@ Summarize:
 - What was completed
 - Link to the PR (if one was created)
 - Any follow-up work needed or remaining tasks, including every task accepted after three failed attempts and every discovered edit the group announcements printed (file and reason), so a change outside the plan's file lists is visible before the PR
+- Every agent folder the run kept, with its path and its files, from the lines Worktree Cleanup printed (after a compaction, the folders `git worktree list` still shows for this run's branches). Those files are in no commit, and nothing else in the summary names them
 - The test-first tally, one line: `TDD: <n> red-verified, <m> skipped (<distinct reasons>)`. The sequential path counts the lines Phase 3 printed; the orchestration path counts the `TDD` lines the group-completion announcements printed. Include this line whenever the run implemented anything.
 - The Phase 2.5 lines, verbatim: `Strategy:`, `Reason:`, and `Verification:` as resolved. They are the only record of which path ran and whether the test command came from the rule or a guess, and a prose restatement ("no test script") drops the source. Include them whenever the run reached Phase 2.5.
 

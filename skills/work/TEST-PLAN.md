@@ -24,6 +24,7 @@
 17. An edit after that pass -- a lint command that fixes files, a change made in 4b, 4c, or 4d, or a fix for a failing post-merge run -- is followed by one new full run before Phase 5, and the 5d summary carries the new line. A commit hook that rewrites files in 5a is followed by a new run too.
 18. A run `/quiver:ship` started skips 4d when `/quiver:ship` will review the branch. A run a user started with `--auto`, and a `/quiver:ship` run without git or without a `main` or `master` branch, still apply 4d's own conditions.
 19. `/work <plan> --no-commit` on a 3+ task plan takes the sequential path with a Reason line saying the run makes no commits, prints the `Not committing` line once, leaves `git log` unchanged, lists the changed files in 4a, and asks no commit or pull request question. `--auto` beside it changes none of that.
+20. In a 3+ task run, an agent's folder that still holds an uncommitted, not git-ignored file after its branch merged is kept: the run prints its path and files, goes on without a question, with `--auto` too, and 5d lists it again. A folder with nothing left is removed without `--force`, and its branch with `git branch -d`. Every `task-<N>-report.md` is in the workspace, also for a task that stopped before changing a file. An agent that says it is done with no commit while its folder has changes is reported as blocked, with the folder and the files named.
 
 **Verification checklist:**
 - [ ] Slash menu shows `/work`; plan banner printed before code changes.
