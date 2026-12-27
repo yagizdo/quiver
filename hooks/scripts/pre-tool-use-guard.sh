@@ -157,6 +157,11 @@ normalize_target() {
 is_safe_target() {
   case "$SAFE_TARGETS" in
     *" $1 "*) return 0 ;;
+  esac
+  # These two are caches at any depth. The other names stay bare-only: src/build can be source, and
+  # /usr/local/lib/node_modules holds the global npm packages.
+  case "$1" in
+    */__pycache__|*/.pytest_cache) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -554,11 +559,20 @@ classify_segment() {
       push)
         for ARG in "$@"; do
           case "$ARG" in
-            --force|-f|--force-with-lease|--force-with-lease=*|--force-if-includes)
+            --mirror)
+              set_ask "OVERWRITES THE WHOLE REMOTE -- every branch and tag there is made to match this clone. Branches and tags that exist only on the remote are deleted, for everyone using it."
+              ;;
+            # A leading + on a refspec is --force for that one ref.
+            --force|-f|--force-with-lease|--force-with-lease=*|--force-if-includes|+?*|[\"\']+?*)
               set_ask "REWRITES REMOTE HISTORY -- the branch you are pushing to. Any commits on the remote that are not in your local branch are lost, for everyone using that branch, not only for you."
               ;;
           esac
         done
+        ;;
+      stash)
+        if [ "${1:-}" = "clear" ]; then
+          set_ask "DELETES EVERY STASH -- all work saved with git stash in this repository. It is on no branch, so once the list is gone it is hard to find again."
+        fi
         ;;
       reset)
         for ARG in "$@"; do
