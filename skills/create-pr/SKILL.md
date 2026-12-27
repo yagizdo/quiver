@@ -59,6 +59,8 @@ Determine the base branch using this priority order. Use the first that resolves
 
 **After resolving the base branch:**
 
+When no local branch is named `{base}`, the `git log` and `git diff` commands below take `origin/{base}` in its place; `gh pr create --base` keeps `{base}`.
+
 Check if the current branch (from `git branch --show-current`) equals the base branch. If so -> print: `> You are on the base branch (\`{base}\`). Create a feature branch first.` **Stop here.**
 
 Check commits ahead: run `git log --oneline {base}..HEAD`. If output is empty -> print: `> No commits ahead of \`{base}\`. Nothing to create a PR for.` **Stop here.**
