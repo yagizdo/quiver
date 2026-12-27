@@ -20,7 +20,7 @@ when-to-use: "user wants to open a pull request from the current branch -- '/cre
 ```
 
 ```
-!`git rev-parse --abbrev-ref origin/HEAD 2>/dev/null || echo "NO_DEFAULT_BRANCH"`
+!`git rev-parse --verify --abbrev-ref origin/HEAD 2>/dev/null || echo "NO_DEFAULT_BRANCH"`
 ```
 
 ```
@@ -50,11 +50,12 @@ Silently evaluate the gather-context output. Stop with a clear message on the fi
 Determine the base branch using this priority order. Use the first that resolves:
 
 1. If `$ARGUMENTS` contains `--base <value>`, use that value as the base branch.
-2. If `git rev-parse --abbrev-ref origin/HEAD` did not return `NO_DEFAULT_BRANCH`, strip the `origin/` prefix and use the result.
+2. If `git rev-parse --verify --abbrev-ref origin/HEAD` did not return `NO_DEFAULT_BRANCH`, strip the `origin/` prefix and use the result.
 3. Try `main` -- run `git rev-parse --verify origin/main 2>/dev/null`. If it succeeds, use `main`.
 4. Try `master` -- run `git rev-parse --verify origin/master 2>/dev/null`. If it succeeds, use `master`.
 5. Try `develop` -- run `git rev-parse --verify origin/develop 2>/dev/null`. If it succeeds, use `develop`.
-6. If none resolved, ask the user: "Could not detect the base branch. What branch should this PR target?" via `AskUserQuestion`.
+6. Try `trunk` -- run `git rev-parse --verify origin/trunk 2>/dev/null`. If it succeeds, use `trunk`.
+7. If none resolved, ask the user: "Could not detect the base branch. What branch should this PR target?" via `AskUserQuestion`.
 
 **After resolving the base branch:**
 

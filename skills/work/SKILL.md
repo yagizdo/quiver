@@ -23,6 +23,10 @@ when-to-use: "user wants to execute a saved plan or implement tasks step by step
 !`git status --short 2>/dev/null || echo "NO_GIT"`
 ```
 
+```
+!`git rev-parse --verify --abbrev-ref origin/HEAD 2>/dev/null || echo "NO_DEFAULT_BRANCH"`
+```
+
 ---
 
 # Work
@@ -129,9 +133,11 @@ If the plan contains genuine contradictions (e.g., two steps that conflict, a re
 
 **If git is NOT available (Phase 0 detected `NO_GIT`):** Skip this phase entirely -- proceed to Phase 2.5.
 
+`<default branch>` is the name the `origin/HEAD` block above printed, without `origin/`; when that block printed `NO_DEFAULT_BRANCH`, it is the first of `main`, `master`, `develop`, and `trunk` that `git rev-parse --verify` resolves. When no local branch has that name, commands take `origin/<name>` in its place, except a switch to it.
+
 **If the repository has no commit yet** (git is available and the `git log` gather block printed `NO_COMMITS`), no branch exists until something is committed. `git checkout -b` then only renames the commit-less branch, so the default branch never comes into existence, and a later `/quiver:review --base <default branch>` stops because that branch is not found. With `--no-commit`, act as "Create neither" below without asking, stay on `<branch>`, since a new branch would only rename it, print `> This repository has no commit yet and this run makes none, so a review will have no main branch to compare against.`, and go to Phase 2.5. Otherwise settle it before the rules below, with an empty first commit: `git commit --allow-empty --only -m "chore: initial commit"`. `--only` with no paths leaves anything already staged out of it, so the commit holds no file; that is why this skill makes it without asking whether to commit.
 
-- On `main` or `master`: make the commit, print `> This repository had no commit yet, so I made an empty first commit on <branch> for the new branch to start from.`, and create the branch as below.
+- On `main`, `master`, `develop`, or `trunk`: make the commit, print `> This repository had no commit yet, so I made an empty first commit on <branch> for the new branch to start from.`, and create the branch as below.
 - On any other branch there is no main branch to compare against, and its name is the user's choice, so ask, in auto mode too. One `AskUserQuestion`, with `main` first unless `git config --get init.defaultBranch` prints `master`:
   > This repository has no commit yet, and you are on `<branch>`. A review compares this branch against a main branch, and there is none yet. Which one should I create?
 
@@ -139,14 +145,14 @@ If the plan contains genuine contradictions (e.g., two steps that conflict, a re
   - "Create master" -- An empty first commit becomes `master`, and the work continues on `<branch>` from it.
   - "Create neither" -- Nothing is committed now; a review will have no main branch to compare this branch against.
 
-  On "Create main" or "Create master", make the commit, then run `git branch <name>`, and continue on `<branch>`. On "Create neither", make no commit.
+  On "Create main" or "Create master", make the commit, then run `git branch <name>`, and continue on `<branch>`. On "Create neither", make no commit. After any of the three answers, go to Phase 2.5 without the two rules below: the user just chose to stay on `<branch>`.
 
-**If already on a feature branch** (not main/master), use `AskUserQuestion`:
+**If already on a feature branch** (any branch except `<default branch>`, `main`, `master`, `develop`, and `trunk`), use `AskUserQuestion`:
 > You're on `{branch}`. Continue here or create a new branch?
 Buttons: `["Continue on {branch}", "Create new branch"]`
 If continuing, move to Phase 2.5. In auto mode, continue on the current branch without asking.
 
-**If on the default branch**, create a new branch by default: `git checkout -b <meaningful-name>` using a descriptive name (e.g., `feat/user-auth`, `fix/email-validation`). Never commit to the default branch without explicit user confirmation.
+**If on `<default branch>`, `main`, `master`, `develop`, or `trunk`**, create a new branch by default, in both modes: `git checkout -b <meaningful-name>` using a descriptive name (e.g., `feat/user-auth`, `fix/email-validation`). Never commit to one of these branches without explicit user confirmation.
 
 ### Phase 2.5: Orchestration Decision
 
@@ -289,7 +295,7 @@ If Phase 1 identified this as a review-fix plan and the review report was succes
 
 **SKIP this phase entirely if this is a review-fix plan.** The Phase 4c verification is the quality gate for review-fix work. Dispatching review agents on review-fix changes creates infinite loops -- the agents will always find new issues that weren't in the original scope.
 
-**Skip it too when `/quiver:ship` started this run and its review will follow.** Both must hold: the `ship` skill invoked `/work` in this conversation (`--auto` alone does not show that, because a user can pass it), and git is available with a `main` or `master` branch that resolves. `/quiver:ship` then runs `/quiver:review` on this branch next. Without git or such a branch it skips that review, so this phase stays.
+**Skip it too when `/quiver:ship` started this run and its review will follow.** Both must hold: the `ship` skill invoked `/work` in this conversation (`--auto` alone does not show that, because a user can pass it), and git is available with a `<default branch>` that Phase 2 found. `/quiver:ship` then runs `/quiver:review` on this branch next. Without git or such a branch it skips that review, so this phase stays.
 
 **Skip it too when `/quiver:flow` started this run**, which means that skill invoked `/work` in this conversation: its own review follows.
 
@@ -328,7 +334,7 @@ When `/quiver:flow` started this run (the 4d test), print neither the review com
 
 After committing (or if all commits were already made during Phase 3), print the review command as text:
 > Review before merging: /quiver:review --base <default branch> --run-checks
-Add `--plan <plan path>` to that line when the run had a plan file; `<default branch>` is `main` or `master`, whichever the repository has. `--run-checks` lets the review run the project's tests to check its findings, which a branch review does only on request because the branch could be someone else's; this one is the run's own work. The run starts no review: a review reads the finished branch and is the user's step before merging, so the command is printed as text and is never a button here. This is the whole review story for `/work`: the run itself dispatches no review agents, because `/quiver:review` on the finished branch sees every task's change together with the synthesis filters a per-task pass would not have.
+Add `--plan <plan path>` to that line when the run had a plan file; `<default branch>` is the one Phase 2 defines. `--run-checks` lets the review run the project's tests to check its findings, which a branch review does only on request because the branch could be someone else's; this one is the run's own work. The run starts no review: a review reads the finished branch and is the user's step before merging, so the command is printed as text and is never a button here. This is the whole review story for `/work`: the run itself dispatches no review agents, because `/quiver:review` on the finished branch sees every task's change together with the synthesis filters a per-task pass would not have.
 
 Then use `AskUserQuestion`:
 > All work is committed on `{branch_name}`. What would you like to do next?
@@ -384,7 +390,7 @@ This summary ends `/work`. It does not end the turn when another skill loaded `/
 - **Don't** over-review simple changes -- save agent reviews for genuinely complex or risky work.
 - **Don't** leave TodoWrite tasks unfinished -- track progress or lose track of what is done.
 - **Don't** move on at 80% -- finish the feature before starting something new.
-- **Don't** commit directly to the default branch without explicit user permission.
+- **Don't** commit directly to `<default branch>`, `main`, `master`, `develop`, or `trunk` without explicit user permission.
 - **Don't** commit, push, or create a PR without asking the user first via `AskUserQuestion` -- every git action in Phase 5 requires explicit confirmation.
 - **Don't** add AI attribution to commits or PRs (`Co-Authored-By`, `Generated with Claude`, etc.) unless the user explicitly asks for it.
 - **Don't** trigger another review cycle after completing a review-fix plan -- Phase 4c verification is the terminal quality gate. Dispatching review agents on review-fix work creates infinite loops.

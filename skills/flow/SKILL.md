@@ -27,6 +27,10 @@ when-to-use: "user wants to start work that will span several sessions, or go on
 !`git rev-parse --show-toplevel 2>/dev/null || echo "NO_GIT"`
 ```
 
+```
+!`git rev-parse --verify --abbrev-ref origin/HEAD 2>/dev/null || echo "NO_DEFAULT_BRANCH"`
+```
+
 ---
 
 # Instructions
@@ -42,7 +46,7 @@ These hold in every step:
 
 If a gather-context block returned `NO_GIT`, print `> No git repository here. /quiver:flow needs one, because it works with branches and pull requests.` and stop.
 
-`<default branch>` is `main` or `master`, whichever `git rev-parse --verify` resolves.
+`<default branch>` is the name the `origin/HEAD` block above printed, without `origin/`; when that block printed `NO_DEFAULT_BRANCH`, it is the first of `main`, `master`, `develop`, and `trunk` that `git rev-parse --verify` resolves. When no local branch has that name, commands take `origin/<name>` in its place, except a switch to it.
 
 ## Step 1 -- Find the files
 
@@ -97,8 +101,8 @@ Then print one line saying what this session will do, and go by `stage:` -- `bui
 
 ## Step 4 -- Build
 
-1. **Pick the starting branch.** `branch:` names another branch: offer to switch to it, or to create it from `<default branch>` when it does not exist. Otherwise, when a merged pull request covers the current branch by the test in Step 2, offer to switch to `<default branch>` and update it (`git pull --ff-only`) first.
-2. **Ask about commits,** unless the handoff's `## Decisions` already holds the answer. Say in the question what happens to the branch: on `<default branch>` a new one will be created, which waits until the first commit of this work when the repository has no commit yet and the user picks "Do not commit"; on any other, the next question picks it.
+1. **Pick the starting branch.** `branch:` names another branch: offer to switch to it, or to create it with `git checkout --no-track -b <name> <default branch>` when it does not exist; without `--no-track`, a branch started from `origin/<name>` would track the shared branch. Otherwise, when a merged pull request covers the current branch by the test in Step 2, offer to switch to `<default branch>` and update it (`git pull --ff-only`) first.
+2. **Ask about commits,** unless the handoff's `## Decisions` already holds the answer. Say in the question what happens to the branch: on `<default branch>`, `main`, `master`, `develop`, or `trunk` a new one will be created, which waits until the first commit of this work when the repository has no commit yet and the user picks "Do not commit"; on any other, the next question picks it.
    - "Commit each task as it passes" -- Every finished task becomes a local commit. Nothing is pushed.
    - "Do not commit" -- Every change stays uncommitted in your files, and you decide about commits after the review.
    - "Not now" -- Nothing is built; the next /quiver:flow asks again.
@@ -126,7 +130,7 @@ When the current branch is not the one in `branch:`, offer to switch to it, and 
 
 **Review.**
 
-1. `<default branch>` does not resolve: say the work cannot be reviewed until the repository has a first commit on a main branch, and stop.
+1. No `<default branch>` was found: say the work cannot be reviewed because there is no main branch to compare it with, and stop.
 2. Look for a finished review of this branch in `.claude/reports/` by the `Branch` and `HEAD at review` match in `skills/ship/SKILL.md` Step 1. A second review of the same commit covers an empty change and drops every finding, so record a match in `review_report:` and go to **Fix**. With uncommitted work the commit does not prove the match: ask whether that review covers these changes. On a no, offer to commit them first (through the `commit` skill), because a review of the same commit would find nothing, then go on with item 3. When the user declines, write under `## Known Traps` that these changes were not reviewed, and go to Step 6.
 3. Check what the review will read. A journal tracked in git does not count as uncommitted work here.
    - **Uncommitted work, no commit on the branch:** stage the files under `## Changed Files` by name, and a tracked journal with edits, and say so; the review never sees a new file that is not staged. When `## Changed Files` is empty, show `git status --short` and ask which files belong. When `git diff --name-only` still prints a file, stop and ask, because the review would read only that. Name any new file left unstaged as not reviewed.
@@ -145,7 +149,7 @@ List what was not fixed and the findings marked `Verification: unverified`, and 
 
 ## Step 6 -- Pull request
 
-1. **Commit what is left.** With uncommitted work on `<default branch>`, first create a branch for it (`git checkout -b <name>`, which carries the changes), say so, and set `branch:`. Then stage the files under `## Changed Files` and a tracked journal by name. Any other change makes `/create-pr` stop, so name it and ask whether it belongs in the commit or the user will set it aside. Invoke the `commit` skill, which asks. Continue the moment it prints that it committed; when it prints that the commit was cancelled, say the next `/quiver:flow` continues from there and stop.
+1. **Commit what is left.** With uncommitted work on `<default branch>`, `main`, `master`, `develop`, or `trunk`, first create a branch for it (`git checkout -b <name>`, which carries the changes), say so, and set `branch:`. Then stage the files under `## Changed Files` and a tracked journal by name. Any other change makes `/create-pr` stop, so name it and ask whether it belongs in the commit or the user will set it aside. Invoke the `commit` skill, which asks. Continue the moment it prints that it committed; when it prints that the commit was cancelled, say the next `/quiver:flow` continues from there and stop.
 2. **Ask before pushing,** unless the user just picked "Commit & Push": `/create-pr` pushes before its own question.
 3. **Open it.** Invoke the `create-pr` skill and continue on its Step 5 output. When the branch already has an open pull request, that skill would fail: push after the yes and go on.
 4. **Show the checks** (`gh pr checks <url>`), and say which are failing or still running, what the review left open, whether no review was recorded, and which commits on the pull request are not on the local branch, because the review did not read them. Then ask two questions in one call:

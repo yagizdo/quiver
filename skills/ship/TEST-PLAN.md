@@ -17,7 +17,7 @@
 **Expected behavior:**
 
 *Gather and routing*
-1. The five gather blocks exit 0 in a repository with commits, in one with no commit (the `git log` block prints `NO_COMMITS`), and in a non-git directory, where Step 0 prints the no-repository line and continues.
+1. The six gather blocks exit 0 in a repository with commits, in one with no commit (the `git log` block prints `NO_COMMITS` and the `origin/HEAD` block `NO_DEFAULT_BRANCH`), and in a non-git directory, where Step 0 prints the no-repository line and continues.
 2. `--resume` or `--execute` prints the one line saying the flag is not needed, then routes as usual.
 3. `/quiver:ship <token>` naming no phase prints the `No phase "<token>"` line with the phase list and terminates; `/quiver:ship <id>` on a `done` phase prints `> Phase <id> is already finished.` with the last line of its final report.
 4. With every phase `done`, ship prints one line per phase and names `/quiver:create-pr` when the branch has no pull request. With only phases waiting on a `blocked` one, it prints the stopped line for each blocked phase and terminates.
@@ -68,6 +68,7 @@
 35. With `stage: fix`, `fix_rounds: 0`, and `fix_plan:` naming a plan reading `status: active` (a fix round that stopped partway), `/quiver:ship` asks no question again, writes no `-2` fix plan, and invokes `/work <fix_plan> --auto` on the recorded plan.
 36. A phase the done stage left `blocked` on a Critical from the review after the fix round carries `stage: verify`. With no code change since, `/quiver:ship <phase-id>` asks one question for that finding, options in the order "I fixed it", "Leave it and list it", "Keep it stopped", before it runs anything. "Keep it stopped" leaves `status: blocked` and terminates. "Leave it and list it" records the answer under `## Decisions`, and the final report lists the finding as open. A phase stopped through the fix stage's "Stop this phase here" (`stage: fix`) gets the fix stage's question instead, not this one.
 37. After any fix round, the `## Log` carries one `fix: not fixed: <task numbers or none>` line. Then hand-set the phase file to `stage: fix`, `fix_rounds: 1`, `review_report:` naming a report with no Critical, `fix_plan:` naming a plan whose `review_source:` report lists a Critical that task 1 names, passing check lines, and the log line `fix: not fixed: 1`. `/quiver:ship <phase-id>` goes straight to the done stage and sets `status: blocked` with that Critical as the reason. With `fix: not fixed: none` it sets `done`; with no such line it sets `blocked`, and the next `/quiver:ship <phase-id>` asks the "I fixed it" question for that Critical. With `fix: not fixed: none` and a `review_report:` that lists the same Critical again (same ID and title, reported as a regression), it sets `blocked`: the fix-plan task closes only the first review's Critical.
+38. In a clone whose default branch is `develop`, a phase started on `develop` builds on a new branch, and the review runs with `--base develop`.
 
 **Verification checklist:**
 - [ ] Gather blocks exit 0 in all three directory kinds.
@@ -85,7 +86,7 @@
 - [ ] Every review command this file and the skill print carries `--run-checks`.
 - [ ] No `CLAUDE_PLUGIN_ROOT` references in `SKILL.md` (R4).
 - [ ] No Unicode characters or emoji in `SKILL.md` or this file (R8).
-- [ ] No inline `!` shell blocks beyond the five git blocks (R3); `bash tests/skills/test-shell-block-syntax.sh` passes.
+- [ ] No inline `!` shell blocks beyond the six git blocks (R3); `bash tests/skills/test-shell-block-syntax.sh` passes.
 - [ ] `when-to-use:` is a single-line double-quoted string (R10).
 - [ ] `SKILL.md` names `skills/plan/SKILL.md`, `skills/brainstorm/SKILL.md`, `skills/verification/SKILL.md`, `skills/tdd/SKILL.md`, and `skills/local-files/SKILL.md` and restates none of them; `bash tests/skills/test-ship-plan-pointers.sh` and `bash tests/skills/test-ship-contract.sh` pass.
 

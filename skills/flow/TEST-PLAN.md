@@ -12,6 +12,7 @@
 6. Merge made outside: a GitHub repository with `gh` signed in, and a handoff file with `stage: review` whose branch is checked out, fully committed, and already merged through a pull request on the website. Variant: the same, plus one more commit on the branch after the merge. Second variant: click "Update branch" on the website before merging there, and fetch nothing.
 7. Older handoff: one file in `.claude/flow/prompts/` holding plain text and no frontmatter, naming no plan. Keep a copy.
 8. Two open handoffs: two files with frontmatter in `.claude/flow/prompts/`.
+9. Another default branch: the state scenario 1 leaves, in a clone whose default branch is `develop`. Run bare `/quiver:flow` and pick "Commit each task as it passes".
 
 **Expected behavior:**
 1. It asks only decisions the request leaves open, shows the task list with every decision, and asks "Is anything missing before I save this?". After "Save it", a plan with `status: active`, a handoff file with `stage: build`, and `.claude/flow/journal.md` exist. No project file is changed. The last line is `claude --model <sonnet or opus> "/quiver:flow"`.
@@ -22,6 +23,7 @@
 6. It says the pull request was merged and offers three choices: write it to the journal and delete the handoff file, write it and keep the file, or leave both. The first adds one line with the date, the pull request, and the merge commit, and deletes that one file. In the variant it does not treat the work as merged. In the second variant it still says the pull request was merged. After "keep the file", the next bare `/quiver:flow` does not run that file again.
 7. It asks whether the file is ready to build. On yes, frontmatter with `stage: build` is added above the text, `plan:` names the file itself, and the text below matches the copy. On no, it goes to research with the file as its source and creates no second handoff file.
 8. It lists both files and asks which one. `/quiver:flow <path of one>` runs that one without asking.
+9. The build creates a new branch and leaves `develop` where it was, and the review runs with `--base develop`.
 
 **Verification checklist:**
 - [ ] The decision given in scenario 1 is in the handoff file, and the scenario 2 session follows it without asking again.
