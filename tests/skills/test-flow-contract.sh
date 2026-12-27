@@ -6,6 +6,8 @@
 #   skills/commit/SKILL.md    -- the output, cancelled or not, ends with the same line.
 #   skills/work/SKILL.md      -- 4d, 5a, and 5b each say what changes when flow started
 #                                the run, and the argument hint names --no-commit.
+#   skills/flow/SKILL.md      -- the handoff fields, the flags it passes, and the steps
+#                                and /quiver:ship stages it reads by name.
 #
 # The Skill tool does not return, so the continuation line is the only thing that carries
 # the turn back into flow. When one of these is lost nothing raises an error: the turn ends
@@ -23,6 +25,8 @@ EXIT=0
 WORK="$REPO_ROOT/skills/work/SKILL.md"
 COMMIT="$REPO_ROOT/skills/commit/SKILL.md"
 CREATE_PR="$REPO_ROOT/skills/create-pr/SKILL.md"
+FLOW="$REPO_ROOT/skills/flow/SKILL.md"
+SHIP="$REPO_ROOT/skills/ship/SKILL.md"
 
 pass() { echo "  PASS: $1"; }
 fail() { echo "  FAIL: $1"; EXIT=1; }
@@ -73,6 +77,59 @@ if grep -qE '^argument-hint:.*--no-commit' "$WORK"; then
 else
   fail "work's argument-hint does not name --no-commit"
 fi
+
+# The handoff file is the only thing one session leaves for the next. A field written under
+# one name and read under another sends a review-stage handoff back to the build, so the
+# template and the routing text are checked apart. Fenced lines are skipped when looking for
+# the section's end, as in test-ship-contract.sh.
+echo ""
+echo "=== 2. flow's handoff fields, flags, and pointers ==="
+
+if [ ! -f "$FLOW" ]; then
+  fail "skills/flow/SKILL.md not found"
+else
+  # split_state <1 = the State Files section, 0 = everything else>
+  split_state() {
+    awk -v want="$1" '
+      /^```/ { fence = !fence }
+      !fence && /^# / { on = /^# State Files[[:space:]]*$/ }
+      (on ? 1 : 0) == want { print }
+    ' "$FLOW"
+  }
+  STATE="$(split_state 1)"
+  REST="$(split_state 0)"
+  for f in phase stage plan branch review_report model; do
+    if printf '%s\n' "$STATE" | grep -qE "^$f:"; then
+      pass "the handoff template carries '$f:'"
+    else
+      fail "the handoff template has no line starting '$f:'"
+    fi
+  done
+  for f in stage plan branch review_report; do
+    if printf '%s\n' "$REST" | grep -qF -- "\`$f:\`"; then
+      pass "flow reads '$f:' outside the template"
+    else
+      fail "flow never names \`$f:\` outside the template"
+    fi
+  done
+  for s in '${CLAUDE_SESSION_ID}' '--no-commit' 'quiver:review' '--run-checks' '--output .claude/reports'; do
+    assert_in "$FLOW" "$s" "flow names $s"
+  done
+  if OUT="$(SHIP_FILE=skills/flow/SKILL.md bash "$REPO_ROOT/tests/skills/test-ship-plan-pointers.sh" 2>&1)"; then
+    pass "every skill step flow names exists"
+  else
+    fail "flow names a skill step that does not exist:"
+    printf '%s\n' "$OUT" | grep 'FAIL:'
+  fi
+fi
+# flow names these three as "Stage: <name>", a form the pointer test does not read.
+for h in '## Stage: research' '## Stage: split' '## Stage: fix'; do
+  if grep -qxF -- "$h" "$SHIP"; then
+    pass "ship still has the heading '$h'"
+  else
+    fail "ship has no heading '$h', which flow reads by name"
+  fi
+done
 
 echo ""
 echo "================================"
