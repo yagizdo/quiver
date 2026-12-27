@@ -557,11 +557,14 @@ classify_segment() {
 
     case "$GIT_SUB" in
       push)
+        # Before the loop, because the first ask wins: --force --mirror is not a one-branch push.
+        case " $* " in
+          *" --mirror "*)
+            set_ask "OVERWRITES THE WHOLE REMOTE -- every branch and tag there is made to match this clone. Branches and tags that exist only on the remote are deleted, for everyone using it."
+            ;;
+        esac
         for ARG in "$@"; do
           case "$ARG" in
-            --mirror)
-              set_ask "OVERWRITES THE WHOLE REMOTE -- every branch and tag there is made to match this clone. Branches and tags that exist only on the remote are deleted, for everyone using it."
-              ;;
             # A leading + on a refspec is --force for that one ref.
             --force|-f|--force-with-lease|--force-with-lease=*|--force-if-includes|+?*|[\"\']+?*)
               set_ask "REWRITES REMOTE HISTORY -- the branch you are pushing to. Any commits on the remote that are not in your local branch are lost, for everyone using that branch, not only for you."
