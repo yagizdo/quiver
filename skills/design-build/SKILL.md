@@ -19,6 +19,10 @@ when-to-use: "user wants to build a design plan into working pixel-accurate UI -
 !`git status --short 2>/dev/null || echo "NO_GIT"`
 ```
 
+```
+!`git rev-parse --verify --abbrev-ref origin/HEAD 2>/dev/null || echo "NO_DEFAULT_BRANCH"`
+```
+
 ---
 
 # Instructions
@@ -97,9 +101,11 @@ an older plan predates the question being asked, so the user never consented to 
 
 Skip entirely if `NO_GIT`.
 
-If the current branch is not the default branch (`master` or `main`), stay on it. Nothing below runs.
+`<default branch>` is the name the `origin/HEAD` block above printed, without `origin/`; when that block printed `NO_DEFAULT_BRANCH`, it is the first of `main`, `master`, `develop`, and `trunk` that `git rev-parse --verify` resolves. When no local branch has that name, commands take `origin/<name>` in its place, except a switch to it.
 
-On the default branch, resolve `design/<slug>` from the plan's slug, then check two things before touching it:
+If the current branch is none of `<default branch>`, `main`, `master`, `develop`, and `trunk`, stay on it. Nothing below runs.
+
+On any of them, resolve `design/<slug>` from the plan's slug, then check two things before touching it:
 
 1. **Uncommitted work.** The third gather-context block already holds `git status --short`. If it is non-empty, do not switch branches -- a checkout carries those changes onto the new branch or fails outright. Stay put and print:
    `> Uncommitted changes present -- building on {current branch} instead of creating design/<slug>.`
@@ -107,7 +113,7 @@ On the default branch, resolve `design/<slug>` from the plan's slug, then check 
    - Exists: `git checkout design/<slug>` and print `> Continuing on existing branch design/<slug>.`
    - Does not exist: `git checkout -b design/<slug>`.
 
-Read `git branch --show-current` back afterwards and print the branch the build actually runs on. A silent checkout failure otherwise puts the whole run on the default branch.
+Read `git branch --show-current` back afterwards and print the branch the build actually runs on. A silent checkout failure otherwise puts the whole run on a shared branch.
 
 ## Phase 3 -- Build Loop
 
