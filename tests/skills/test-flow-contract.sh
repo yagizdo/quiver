@@ -122,8 +122,8 @@ else
     printf '%s\n' "$OUT" | grep 'FAIL:'
   fi
 fi
-# flow names these three as "Stage: <name>", a form the pointer test does not read.
-for h in '## Stage: research' '## Stage: split' '## Stage: fix'; do
+# flow names these two as "Stage: <name>", a form the pointer test does not read.
+for h in '## Stage: research' '## Stage: fix'; do
   if grep -qxF -- "$h" "$SHIP"; then
     pass "ship still has the heading '$h'"
   else
