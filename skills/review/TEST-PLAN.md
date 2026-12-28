@@ -61,6 +61,7 @@
 - [ ] A rejected fix leaves its finding in place with `No verified fix -- {reason}` where the snippet was, at the original severity and disposition.
 - [ ] A flagged fix whose flag carries no replacement keeps the original snippet with a `Fix flagged:` note under it, and no replacement code appears that the fix check did not return.
 - [ ] Fast mode skips Step 3.9 along with Steps 3.5 and 3.75.
+- [ ] A fast review reads `skills/review/synthesis.md` after its agents return and never opens `skills/review/deep.md`; a deep review reads both.
 - [ ] A fast review on a branch with one real defect prints `Checking each finding against the code...`, spawns one `finding-verifier` per finding in one response, and the saved report shows `Verification: confirmed -- <evidence>` under that finding's `Disposition:` line; the closing count line omits zero parts.
 - [ ] A finding the code refutes is absent from `## Findings` and appears in `## Filtered Findings` as `- [<id>] refuted-by-verification -- <file:line> -- <title> -- <evidence>`, with a quoted command output, code line, or recorded decision as the evidence (without one the finding stays, marked `Verification: unverified -- the check ruled it out without quoted evidence`); the overview counts, fix order table, and verdict no longer count it.
 - [ ] A review of a PR link (Mode 1) passes `execution: off` and `reviewed_sha: none` to every check, and no check runs a test, a script, or a checkout.
@@ -76,3 +77,4 @@
 - The synthesized report SYNC contract pairs with `skills/work/SKILL.md` Phase 4c parsing; changing section headings or finding-ID format requires updating the work skill verification logic.
 - `fix-reviewer` lives under `agents/debug/`, not `agents/review/`, because `/quiver:hypothesis-debugging` dispatches it too. Step 2a's Tier 1 scan never sees it, so its `NEVER` row in `## Dispatch Gates` and its path in the dispatch-scope list of `tests/skills/test-review-dispatch-contract.sh` are what keep it under the contract. Dropping either leaves Step 3.9 dispatching an agent no test covers.
 - Step 3.9 runs after Step 3.75 on purpose: senior-reviewer rewrites fix snippets and adds SR findings with fixes of their own, so a fix check placed before it would not see the pipeline's last author.
+- A rule a fast review needs must not go into `skills/review/deep.md`, where no fast run sees it.
