@@ -28,6 +28,7 @@
 - [ ] A repository PR template, when present, wins over the Step 3 section list.
 - [ ] The full body is visible in the chat stream before the prompt appears; the `AskUserQuestion` question is a single short line containing no body text.
 - [ ] `gh pr create` runs only after the prompt is answered -- printing the preview and creating the PR in one uninterrupted turn is a failure, even when the user's message asked for a PR.
+- [ ] A branch built from an untracked plan produces a title and body without the plan's path, its task labels, or a client or project name found only there, and still gives the plan's reason. A public upstream issue the change depends on may stay.
 - [ ] No AI-attribution lines appear in the title or body.
 - [ ] `--base <branch>` overrides every other base-branch source.
 - [ ] When another skill loaded `/create-pr` through the Skill tool, the turn goes on to that skill's continuation step after the Step 5 output instead of ending there.
