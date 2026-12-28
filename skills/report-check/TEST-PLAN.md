@@ -25,4 +25,4 @@
 
 **Known gotchas:**
 - The diff reconstruction depends on the branch still existing locally. If the branch was deleted after the review, the agent runs without diff (Phase 2 accuracy checks are limited).
-- The report format parsed here matches the structure produced by `skills/review/SKILL.md` Step 3. If the report format changes, update the parsing in Step 4.
+- The report format parsed here matches the structure produced by `skills/review/synthesis.md`. If the report format changes, update the parsing in Step 4.
