@@ -151,8 +151,8 @@ After the build and the checks, `/quiver:ship` runs `/quiver:review` on the bran
 
 | Situation | Command | What happens |
 |-----------|---------|--------------|
-| The work will not fit in one session | `/quiver:flow "<what to build>"` | Looks through the code, asks about the choices that change the result, and saves a plan and a handoff file. It ends by printing the command that starts the next session |
-| New session, and I want to go on with that work | `/quiver:flow` | Finds the handoff file and does the next part: the build through `/work`, or the review, its fixes, and the pull request. You choose before the build whether it commits, and it asks again before a push, a pull request, or a merge. With no handoff file waiting, it plans the next item in the journal |
+| The work will not fit in one session | `/quiver:flow "<what to build>"` | Looks through the code, asks about the choices that change the result, and saves a plan and a handoff file. It ends by printing the command that starts the next session, including which model and effort level to use |
+| New session, and I want to go on with that work | `/quiver:flow` | Finds the handoff file and does the next part: the build through `/work`, or the review, its fixes, and the pull request. The review always gets a session of its own. You choose before the build whether it commits, and it asks again before a push, a pull request, or a merge. With no handoff file waiting, it plans the next item in the journal |
 
 `/quiver:ship` splits a whole project into phases at the start, builds them one after another, and never pushes; `/quiver:flow` takes one piece of work at a time, tracks it in your project's own journal, and ends it with a pull request.
 
