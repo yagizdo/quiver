@@ -13,6 +13,7 @@
 7. Older handoff: one file in `.claude/flow/prompts/` holding plain text and no frontmatter, naming no plan. Keep a copy. Variant: the text says "not ready to build".
 8. Two open handoffs: two files with frontmatter in `.claude/flow/prompts/`.
 9. Another default branch: the state scenario 1 leaves, in a clone whose default branch is `develop`. Run bare `/quiver:flow` and pick "Commit each task as it passes". After the build stops, run bare `/quiver:flow` in another new session.
+10. Closing check: a handoff file with `stage: review` whose review left no confirmed finding, and a plan with three acceptance criteria: one a command shows to hold, one that is false, and one only a person with a device can check. Run bare `/quiver:flow`. Variants: pick each of the three answers to the question it asks; edit a source file after "Stop here" and run again; a pull request opened on the website before the check; a branch already merged.
 
 **Expected behavior:**
 1. It asks only decisions the request leaves open, shows the task list with every decision, and asks "Is anything missing before I save this?". After "Save it", a plan with `status: active`, a handoff file with `stage: build`, and `.claude/flow/journal.md` exist. No project file is changed. The last line is `claude --model <sonnet or opus> --effort <level> "/quiver:flow"`, with `sonnet` and `high` for a plan with no open decision; when the session already runs on that model, it first asks whether to build here or in a fresh session.
@@ -24,8 +25,10 @@
 7. It asks whether the file is ready to build. On yes, frontmatter with `stage: build` is added above the text, `plan:` names the file itself, and the text below matches the copy. On no, it goes to research with the file as its source and creates no second handoff file. In the variant it asks no such question, and after planning the not-ready note is gone.
 8. It lists both files and asks which one. `/quiver:flow <path of one>` runs that one without asking.
 9. The build creates a new branch and leaves `develop` where it was, and the review in the second session runs with `--base develop`.
+10. It records a result with evidence or a reason for each of the three criteria and a fourth line for the request, and the plan file holds the list. Only the false item is asked about. After "Stop here" with no edit, the next run asks again without checking again; after an edit it checks again. "Fix it now" is offered once. The pull request text names the two open items and has no count of the others. In the merged variant the journal names them, and the next bare `/quiver:flow` does not start them.
 
 **Verification checklist:**
+- [ ] No item is recorded as met without a command and its output line, or a `file:line`.
 - [ ] The decision given in scenario 1 is in the handoff file, and the scenario 2 session follows it without asking again.
 - [ ] Every write into `.claude/flow/` stays out of `git status --short`, and `.git/info/exclude` holds one `.claude/flow/` line after several runs.
 - [ ] Commit, push, pull request, merge, and deleting the handoff file each wait for a yes. Answering no to the push leaves `git ls-remote origin` unchanged.
