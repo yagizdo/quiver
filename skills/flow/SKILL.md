@@ -162,7 +162,7 @@ List what was not fixed and the findings marked `Verification: unverified`, and 
 1. When the merge was found rather than made in this session, ask first: the pull request was merged; write it to the journal and delete the handoff file, write it and keep the file, or leave both as they are.
 2. In the journal, unless this pull request is already there: one line with the date, the pull request, the merge commit; the decisions that outlive this phase; and a current state that holds open work only. Read it back.
 3. On a yes to deleting, delete that one handoff file and list its directory. When the merge is in the journal and the file stays, set `stage: done` in it, or the next `/quiver:flow` would run it again.
-4. Say that this piece of work is finished. Say that the journal edit is not committed when git tracks the journal. When the journal names a next item, say by its name that the printed command starts that new piece of work, and print the command; otherwise say nothing is left.
+4. Say that this piece of work is finished. Say that the journal edit is not committed when git tracks the journal. When another handoff file is still open (not `stage: done`), say that the printed command goes on with that one, and print the command. Otherwise, when the journal names a next item, say by its name that the printed command starts that new piece of work, and print the command; otherwise say nothing is left.
 
 ---
 
