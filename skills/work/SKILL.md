@@ -172,12 +172,30 @@ Verification: test <command | none (<reason>)>, build <command | none (<reason>)
 
 The orchestrator copies the test value into every brief's `Test command:` line. `none` is printed as-is and carried forward -- it is never replaced by a guess.
 
+#### Join small tasks that share files
+
+Tasks that share a file run one after another anyway, so an agent for each buys no time and costs a worktree, a brief, and a full read of the same files. Go through the tasks in plan order. A task joins an earlier task, or an earlier set, when all of these hold:
+
+- every task involved has at most five steps;
+- one of the two file lists (Create, Modify, and Test together) contains every file of the other; for a set, its combined list counts;
+- joining makes no circle: with every set formed so far treated as one node, no path of waiting (`blockedBy` or a shared file) leaves the joining task, passes through another task or set, and reaches the set it would join;
+- the set stays at five tasks or fewer.
+
+An example of a circle: task 1 changes `a.py`; task 2 changes `b.py`; task 3 changes `b.py` and has `blockedBy: [1]`; task 4 changes `a.py` and has `blockedBy: [2]`. Once task 3 has joined task 2, task 4 must not join task 1, or the two sets wait for each other and nothing starts.
+
+When several qualify, join the one with the lowest task number. When the work is a review report passed as the plan (Phase 1a Case A), a finding is a small task and the file it cites is its file list. Any other task with no file list joins nothing.
+
+A set counts as one below. The plan's task numbers do not change. The `Reason:` line names the joined tasks and the file they share.
+
+<!-- shortcut: the limits of five steps and five tasks are unmeasured; revisit when a joined set fails or fills an agent's context. -->
+
 Then choose the path; the first line that matches wins:
 
-- **`--no-commit` was passed:** Sequential, whatever the task count. The Reason line says this run makes no commits, and the parallel path needs them to move work between worktrees. Proceed to Phase 3 as in the 1-2 task line below.
+- **`--no-commit` was passed:** Sequential, whatever the task count. The Reason line says this run makes no commits, and the parallel path needs them to move work between worktrees. Proceed to Phase 3 as in the "1-2 left" line below.
 - **No commit yet** (the `git log` gather block printed `NO_COMMITS`, which it also prints outside a git repository, and Phase 2 made no empty first commit): Sequential, whatever the task count. The Reason line says the repository has no commit yet, or that there is no git repository when Phase 0 detected `NO_GIT`. The working branch does not resolve until a first commit exists, and outside a repository there is no branch at all, so every worktree subagent's first step -- switching to that branch -- would come back BLOCKED. That leaves a run outside git and one where the user chose to create no main branch; every other run got its first commit in Phase 2 and takes the rules below.
-- **1-2 tasks:** Sequential. Proceed to Phase 3 with the verification command resolved above. The ledger below is orchestration-path-only; the sequential path keeps TodoWrite unchanged and writes nothing to disk.
-- **3+ tasks:** Parallel orchestration. Resolve the workspace and check for a ledger (below), then follow `skills/work/orchestrator.md`. Skip Phase 3 entirely -- orchestration replaces it.
+- **A ledger that names this plan file already exists,** in the workspace below or in a suffixed one (`-2`, `-3`): Parallel orchestration, whatever the count, because a sequential run would ignore finished work and branches that are not merged.
+- **1-2 left after joining:** Sequential. Proceed to Phase 3 with the verification command resolved above; each task still gets its own test cycle and commit. The ledger below is orchestration-path-only; the sequential path keeps TodoWrite unchanged and writes nothing to disk.
+- **3 or more left:** Parallel orchestration. Resolve the workspace and check for a ledger (below), then follow `skills/work/orchestrator.md`. Skip Phase 3 entirely -- orchestration replaces it.
 
 #### Resolve the workspace
 
@@ -371,7 +389,7 @@ Summarize:
 - What was completed
 - Link to the PR (if one was created)
 - Any follow-up work needed or remaining tasks, including every task accepted after three failed attempts and every discovered edit the group announcements printed (file and reason), so a change outside the plan's file lists is visible before the PR
-- Every agent folder the run kept, with its path and its files, from the lines Worktree Cleanup printed (after a compaction, the folders `git worktree list` still shows for this run's branches). Those files are in no commit, and nothing else in the summary names them
+- Every agent folder the run kept, with its path and its files, from the lines Worktree Cleanup printed (after a compaction, the folders `git worktree list` still shows for this run's branches). Those files are in no commit, and nothing else in the summary names them. The folder of a joined attempt that was split and run again belongs here too
 - The test-first tally, one line: `TDD: <n> red-verified, <m> skipped (<distinct reasons>)`. The sequential path counts the lines Phase 3 printed; the orchestration path counts the `TDD` lines the group-completion announcements printed. Include this line whenever the run implemented anything.
 - The Phase 2.5 lines, verbatim: `Strategy:`, `Reason:`, and `Verification:` as resolved. They are the only record of which path ran and whether the test command came from the rule or a guess, and a prose restatement ("no test script") drops the source. Include them whenever the run reached Phase 2.5.
 
@@ -394,7 +412,7 @@ This summary ends `/work`. It does not end the turn when another skill loaded `/
 - **Don't** commit, push, or create a PR without asking the user first via `AskUserQuestion` -- every git action in Phase 5 requires explicit confirmation.
 - **Don't** add AI attribution to commits or PRs (`Co-Authored-By`, `Generated with Claude`, etc.) unless the user explicitly asks for it.
 - **Don't** trigger another review cycle after completing a review-fix plan -- Phase 4c verification is the terminal quality gate. Dispatching review agents on review-fix work creates infinite loops.
-- **Don't** spawn subagents for 1-2 task plans -- the overhead exceeds the benefit. Use sequential execution.
+- **Don't** spawn subagents when 1-2 tasks are left after joining -- the overhead exceeds the benefit. Use sequential execution.
 - **Don't** skip dependency resolution -- check both explicit `blockedBy` and file overlap before dispatching parallel agents; stop dispatching dependent tasks when a dependency fails.
 - **Don't** attempt automatic merge conflict resolution -- report conflicts to the user and stop.
 - **Don't** answer a blocker, a plan contradiction, a Critical finding, or a merge conflict on the user's behalf in auto mode -- auto covers the routine gates named at the top and nothing else. A blocker the brief or the plan already settles is not the user's to answer: `skills/work/orchestrator.md` dispatches that task once more, with or without the flag.

@@ -24,6 +24,7 @@
 - [ ] A task that contradicts one of the plan's own Global Constraints is caught by Step 6 Check 7 and resolved as FIX -- the task is rewritten, or the constraint is dropped -- before the plan reaches the user.
 - [ ] A plan whose Task A creates a symbol Task B names by exact identifier carries a `**Provides:**` line on Task A, and a plan where no symbol crosses tasks carries no `**Provides:**` line anywhere.
 - [ ] A plan where Task A creates a symbol Task B names but Task A carries no `**Provides:**` entry is corrected by Step 6 Check 8 as ADD before the plan reaches the user.
+- [ ] A plan whose Task B imports what Task A creates, with no file in common, carries `blockedBy: [A]` on Task B; a docs task that only names the symbol carries none.
 - [ ] The Step 7 and Step 8 user gates appear as `AskUserQuestion` calls, not plain-text prompts.
 - [ ] Agent dispatch and Plan Guard checks execute correctly for Standard/Deep plans.
 - [ ] Step 6.5 agent dispatch follows skip conditions (Light and review-fix plans skip).
