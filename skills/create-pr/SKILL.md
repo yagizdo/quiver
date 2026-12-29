@@ -67,15 +67,13 @@ Check commits ahead: run `git log --oneline {base}..HEAD`. If output is empty ->
 
 ---
 
-## Step 2 -- Push If Needed
+## Step 2 -- Check the Push Target
 
-Before creating the PR, ensure the branch is pushed to the remote:
+Push nothing here: the push waits for the answer in Step 4.
 
 1. Check upstream: `git rev-parse --abbrev-ref @{upstream} 2>/dev/null`
-2. If upstream exists -> `git push`
-3. If no upstream -> `git push -u origin {branch}`
-
-If push fails, show the error verbatim and **stop here.**
+2. If upstream exists -> the push needs no arguments
+3. If no upstream -> the push needs `-u origin {branch}`
 
 ---
 
@@ -178,7 +176,7 @@ Every other choice that went into building that eval is absent on purpose.
 
 ### Flag: `--draft`
 
-If `$ARGUMENTS` contains "draft", skip the `AskUserQuestion` step. Show the generated title and body, then immediately execute `gh pr create --draft --title "{title}" --body "..." --base {base}`.
+If `$ARGUMENTS` contains "draft", skip the `AskUserQuestion` step. Show the generated title and body, then immediately push as under Execution and execute `gh pr create --draft --title "{title}" --body "..." --base {base}`.
 
 ### Default (no flag)
 
@@ -196,16 +194,20 @@ Then the body verbatim inside a fenced ```markdown block, so the user sees exact
 - **Question:** `"Create this PR?"` -- one short line. No newlines, no body text, no ANSI escape codes.
 - **Header:** "Pull Request"
 - **Options:**
-  1. **Create PR** -- "Create pull request"
-  2. **Create as Draft** -- "Create as draft pull request"
+  1. **Create PR** -- "Push the branch and create the pull request"
+  2. **Create as Draft** -- "Push the branch and create it as a draft"
   3. **Edit** -- "Revise the title or description"
   4. **Cancel** -- "Abort without creating PR"
+
+When `/quiver:flow` invoked this skill, its Step 6 names the options and the extra questions of this call; use those in place of the list above. Every option of that list that creates the pull request runs "Create PR" under Execution, its push included; a merge is flow's own work after Step 5. "Edit" and "Cancel" keep the meaning they have here. The preview and the wait for the answer do not change.
 
 Printing the preview is not approval. It is only the readable copy of what the prompt is about, and it exists because the prompt cannot display it. Never run `gh pr create` without an answer from this `AskUserQuestion`. The user asking for a PR in their message is not the answer either -- that is what put the skill on this step. `--draft` is the only path that skips the prompt.
 
 ---
 
 ### Execution
+
+"Create PR", "Create as Draft", and the `--draft` flag push first: `git push`, or `git push -u origin {branch}` when Step 2 found no upstream. If the push fails, show the error verbatim and **stop here** without creating anything.
 
 **On "Create PR":**
 
@@ -224,7 +226,7 @@ Same command with `--draft` appended.
 
 **On "Cancel":**
 
-> **PR creation cancelled.**
+> **PR creation cancelled. Nothing was pushed.**
 
 **Stop here.**
 

@@ -2,10 +2,11 @@
 # test-flow-contract.sh
 # Guards the strings /quiver:flow shares with the skills it invokes.
 #
-#   skills/create-pr/SKILL.md -- Step 5 ends /create-pr with a continuation line.
+#   skills/create-pr/SKILL.md -- Step 4 takes flow's options into its question, and Step 5
+#                                ends /create-pr with a continuation line.
 #   skills/commit/SKILL.md    -- the output, cancelled or not, ends with the same line.
-#   skills/work/SKILL.md      -- 4d, 5a, and 5b each say what changes when flow started
-#                                the run, and the argument hint names --no-commit.
+#   skills/work/SKILL.md      -- 4d and 5b each say what changes when flow started the
+#                                run, and the argument hint names --no-commit.
 #   skills/flow/SKILL.md      -- the handoff fields, the flags it passes, and the steps
 #                                and /quiver:ship stages it reads by name.
 #
@@ -70,7 +71,7 @@ done
 assert_in_range "$CREATE_PR" '## Step 5 -- Output' '# ' 'follow its continuation step' "create-pr Step 5 says 'follow its continuation step'"
 assert_in "$COMMIT" 'follow its continuation step' "commit says 'follow its continuation step'"
 assert_in_range "$WORK" '#### 4d -- ' '#### 4e -- ' '/quiver:flow' "work 4d names /quiver:flow"
-assert_in_range "$WORK" '#### 5a -- ' '#### 5b -- ' '/quiver:flow' "work 5a names /quiver:flow"
+assert_in_range "$CREATE_PR" '## Step 4 -- Present' '## Step 5 -- Output' '/quiver:flow' "create-pr Step 4 names /quiver:flow"
 assert_in_range "$WORK" '#### 5b -- ' '#### 5c -- ' '/quiver:flow' "work 5b names /quiver:flow"
 if grep -qE '^argument-hint:.*--no-commit' "$WORK"; then
   pass "work's argument-hint names --no-commit"
@@ -122,8 +123,8 @@ else
     printf '%s\n' "$OUT" | grep 'FAIL:'
   fi
 fi
-# flow names these two as "Stage: <name>", a form the pointer test does not read.
-for h in '## Stage: research' '## Stage: fix'; do
+# flow names these as "Stage: <name>", a form the pointer test does not read.
+for h in '## Stage: split' '## Stage: research' '## Stage: fix'; do
   if grep -qxF -- "$h" "$SHIP"; then
     pass "ship still has the heading '$h'"
   else

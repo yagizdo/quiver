@@ -322,7 +322,7 @@ Check whether files changed after the pass 4a printed: a lint command that fixed
 
 With `--no-commit`, skip this step.
 
-If there are uncommitted changes after Phase 4, stage the relevant files (specific files only -- never `git add .`) then invoke the `commit` skill. If the user cancels, do not re-ask or proceed to 5b. When `/quiver:flow` started this run (the 4d test), the question is still asked, and a cancel goes on to 5c and 5d instead of stopping, so the build is recorded as done. In auto mode, commit directly instead of delegating to the prompt, writing the message by the same `# Commit Message Generation` section of `skills/commit/SKILL.md` that Phase 3 commits under.
+If there are uncommitted changes after Phase 4, stage the relevant files (specific files only -- never `git add .`) then invoke the `commit` skill. If the user cancels, do not re-ask or proceed to 5b. In auto mode, commit directly instead of delegating to the prompt, writing the message by the same `# Commit Message Generation` section of `skills/commit/SKILL.md` that Phase 3 commits under.
 
 When a commit hook changed files during that commit, the tested code is not the committed code: run the resolved test command once more, print the new evidence line, and record its tree id. A failure goes back to 4a.
 

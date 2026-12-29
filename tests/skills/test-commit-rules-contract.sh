@@ -4,6 +4,7 @@
 #   producer  skills/commit/SKILL.md      -- the section holds every commit message rule
 #   consumer  skills/work/SKILL.md        -- Phase 3 and the auto-mode 5a commit write messages by it
 #   consumer  skills/work/orchestrator.md -- copies it into every task brief under "## Commit Messages"
+#   consumer  skills/flow/SKILL.md        -- the commits it makes without a question follow it
 #
 # The consumers name the heading and the path; neither carries a rule of its own. A heading
 # renamed in the producer leaves /work reading a section that does not exist, and a rule moved
@@ -21,6 +22,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 COMMIT="$REPO_ROOT/skills/commit/SKILL.md"
 WORK="$REPO_ROOT/skills/work/SKILL.md"
 ORCH="$REPO_ROOT/skills/work/orchestrator.md"
+FLOW="$REPO_ROOT/skills/flow/SKILL.md"
 
 HEADING='# Commit Message Generation'
 
@@ -31,7 +33,7 @@ fail() { echo "  FAIL: $1"; EXIT=1; }
 echo ""
 echo "=== 1. Preflight ==="
 MISSING=0
-for f in "$COMMIT" "$WORK" "$ORCH"; do
+for f in "$COMMIT" "$WORK" "$ORCH" "$FLOW"; do
   if [ ! -f "$f" ]; then
     fail "missing $f"
     MISSING=1
@@ -43,7 +45,7 @@ if [ "$MISSING" -ne 0 ]; then
   echo "Some tests FAILED."
   exit $EXIT
 fi
-pass "producer and both consumer files present"
+pass "producer and all three consumer files present"
 
 echo ""
 echo "=== 2. Producer carries the section and its full rule set ==="
@@ -69,7 +71,7 @@ fi
 
 echo ""
 echo "=== 3. Each consumer names the producer and carries no rule of its own ==="
-for entry in "$WORK|skills/work/SKILL.md" "$ORCH|skills/work/orchestrator.md"; do
+for entry in "$WORK|skills/work/SKILL.md" "$ORCH|skills/work/orchestrator.md" "$FLOW|skills/flow/SKILL.md"; do
   file="${entry%%|*}"
   rel="${entry#*|}"
   if grep -Fq -- "skills/commit/SKILL.md" "$file"; then
