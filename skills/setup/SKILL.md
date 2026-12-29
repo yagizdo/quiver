@@ -11,7 +11,7 @@ when-to-use: "user wants to set how Quiver works in this project or write down i
 ```
 
 ```
-!`git ls-files CLAUDE.md .claude/CLAUDE.md AGENTS.md CLAUDE.local.md REVIEW.md 2>/dev/null || echo "NO_GIT"`
+!`git ls-files CLAUDE.md .claude/CLAUDE.md AGENTS.md ':(top,icase,glob)**/CLAUDE.local.md' REVIEW.md 2>/dev/null || echo "NO_GIT"`
 ```
 
 ---
