@@ -94,6 +94,8 @@ cd quiver
 
 The script symlinks Quiver into every runtime it detects, and prints the install command for the ones that have their own plugin manager. After that, `git pull` in the clone updates every linked runtime. OpenCode details: [`.opencode/README.md`](.opencode/README.md)
 
+Run `/quiver:setup` once in a project to set how commits, checks, and reviews work there. See [Tooling & Maintenance](#tooling--maintenance).
+
 ## Components
 
 | Component | Count |
@@ -241,8 +243,10 @@ Re-review detection: if you run `/quiver:review` again on the same branch after 
 
 | Situation | Command | What happens |
 |-----------|---------|--------------|
-| Want Quiver to stop asking the same questions in this project | `/quiver:setup` | Asks once how commits and pushes should work, which language to write in, and which checks and review rules apply, then writes the answers into your instruction files |
+| Want to answer Quiver's recurring questions once | `/quiver:setup` | Asks once how commits and pushes should work, which language to write in, and which checks and review rules apply, then writes the answers into your instruction files |
 | Want an AGENTS.md for the project | `/create-agents-md` | Analyzes project context and generates an operational checklist |
+
+`/quiver:setup` puts the team's rules in files you commit: the test command and required checks in `CLAUDE.md` or `AGENTS.md`, and the changes a review must always report in `REVIEW.md`. Your own answers about commits, pushes, and language go into `CLAUDE.local.md`, which stays out of git. You choose commit and push separately in each project, and Quiver still asks before it opens or merges a pull request. Codex, Cursor, and OpenCode do not read `CLAUDE.local.md`, so your own answers apply only in Claude Code.
 
 ## Hooks
 
