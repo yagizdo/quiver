@@ -54,6 +54,7 @@
 - [ ] In an orchestrated run, a task that comes back BLOCKED on a question its brief or the plan already settles is dispatched once more, with an `Answer to an earlier blocker:` line in the rewritten brief, no `blocked` ledger line, and no question. A second BLOCKED on that task, a blocker nothing settles, and one that needs a fixed `## Interfaces` signature or a Global Constraint broken all go to the user, in auto mode too.
 - [ ] With `--no-commit`, `git log` is the same before and after the run, in a repository with no commit yet too, and the changes are in the working tree.
 - [ ] Auto mode never pushes and never opens a PR.
+- [ ] A check listed in the project instructions gets its own evidence line in Phase 4a, and a user who commits by hand gets no commit from the run.
 - [ ] No `gh pr create` is run by /work or by the session it leaves behind; the `create-pr` skill is invoked instead, with any description drafted during the run as its input.
 
 **Known gotchas:**

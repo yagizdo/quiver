@@ -220,7 +220,7 @@ Derive the rules that bind every task in this plan before any task is written. C
 2. **`architecture-strategist` boundary findings** from Step 3 -- structural lines the change must not cross.
 3. **`best-practices-researcher` deprecation findings** from Step 3 -- "do not use X, it is removed in v5".
 4. **The brainstorm spec's "Out of scope" section**, when the plan has a `spec_source` -- read the spec and treat each out-of-scope item as a candidate.
-5. **`CLAUDE.md` and `.claude/rules/*.md` invariants** that apply to the files in the File Map.
+5. **`CLAUDE.md` and `.claude/rules/*.md` invariants**, and the rules in `REVIEW.md`, that apply to the files in the File Map.
 
 **Relevance filter.** A candidate becomes a constraint only if a task in this plan could plausibly violate it. "Use HTTPS for all requests" in a plan that touches no network code is noise, and noise in an attention lens is worse than an empty lens -- it dilutes the constraints that matter. Drop every candidate that fails this test before the approval gate; never show it to the user.
 
@@ -320,7 +320,7 @@ Not every task produces testable behavior (config changes, docs, migrations). Or
 
 **No placeholders rule:** Every step must have actionable content. Never write: "TBD"/"TODO"/"implement later", "add appropriate handling"/"handle edge cases", "similar to Task N" (repeat details), "write tests" without scenarios, steps without file paths or expected outcomes, references to undefined symbols.
 
-**Language rule:** Always write plan documents in English, regardless of the conversation language. Only write in another language if the user explicitly requests it.
+**Language rule:** Always write plan documents in English, regardless of the conversation language. Only write in another language if the user explicitly requests it; a language recorded in the user's instructions counts as an explicit request. Headings, field names, and frontmatter keys stay as the templates write them.
 
 **Research integration (mandatory):**
 - If best-practices-researcher flagged a deprecation, the plan must avoid the deprecated pattern

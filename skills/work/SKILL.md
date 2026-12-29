@@ -39,6 +39,8 @@ Execute a work plan, specification, or task list systematically. The focus is on
 
 **`--no-commit`** anywhere in `$ARGUMENTS` means this run writes no commit and leaves every change in the working tree. Strip it before Phase 1 reads the path too. It is independent of `--auto`: either flag works without the other, and where both speak, as in 5a, this one wins. It changes six places: Phase 2 makes no empty first commit; Phase 2.5 takes the sequential path whatever the task count, because the parallel path moves work between worktrees as commits; Phase 3 commits nothing; 4a item 5 lists the changed files instead of blocking; 5a is skipped; and 5b says the changes are in the working tree and asks nothing, because a pull request needs commits.
 
+**A user who commits by hand** gets the same run without the flag: when the instructions say so, act as if `--no-commit` was passed and print `> You commit by hand in this project, so this run leaves every change uncommitted.` A run that `/quiver:ship` started still commits, because its review reads the commits.
+
 **Before starting Phase 1**, use the Glob tool to gather plan context silently (do not show results to the user):
 1. `.claude/plans/*.md` -- existing plans
 2. `**/plans/*.md` (max depth 4) -- plans in other locations
@@ -253,7 +255,7 @@ Before shipping, verify the work meets standards.
 #### 4a -- Core checks (always run)
 
 1. **Tests pass.** Run the test command resolved in Phase 2.5 and quote the evidence line from this run -- exit code and the runner's summary line, per the `## Evidence Rule` section of `skills/verification/SKILL.md`. A claim without that line is not a pass. When a full pass from earlier in this run still stands under `### Reusing a pass` of that file, quote it instead of running the command again, in the line format that section ends with, `(quoted from the run <when>; ...)` included: the Post-Merge Validation pass after orchestration, or the last task's pass on the sequential path. After a new run that passes, record its tree id; 4e compares against it, and so does `/quiver:ship`. When the command resolved to `none`, this item is a WARNING, not a block: print `Tests: skipped -- <reason>` here and again in the 5d summary.
-2. **Linting passes.** Run the project's lint command if one exists.
+2. **Linting and recorded checks pass.** Run the project's lint command if one exists, and each check the project instructions say to run before work is done, with one evidence line each in the format of `skills/verification/SKILL.md`. A check that costs money or needs a device or a running service is skipped with its reason.
 3. **All TodoWrite tasks marked completed.** No tasks left in progress.
 4. **Code follows existing patterns.** No new conventions introduced unless the plan explicitly called for them.
 5. **No uncommitted changes** that belong to this work. With `--no-commit`, list the files this run changed, new files included, instead; this item then never blocks. A folder that Worktree Cleanup in `skills/work/orchestrator.md` kept does not block here; 5d lists it.
@@ -332,7 +334,7 @@ Check whether files changed after the pass 4a printed: a lint command that fixed
 
 **If git is NOT available (Phase 0 detected `NO_GIT`):** Skip commit and PR steps. Summarize what was completed and remaining follow-ups, then stop.
 
-**CRITICAL: Every git action in this phase requires explicit user confirmation via `AskUserQuestion`. NEVER commit, push, or create a PR without asking first.** Auto mode is the one exception, for the commit alone: the caller's approval stands in for the 5a prompt. Push and PR are never automatic.
+**CRITICAL: Every git action in this phase requires explicit user confirmation via `AskUserQuestion`. NEVER commit, push, or create a PR without asking first.** There are two exceptions, both for the commit alone: in auto mode the caller's approval stands in for the 5a prompt, and the recorded permission in `skills/commit/SKILL.md` answers it. Push and PR are never automatic.
 
 **NO ATTRIBUTION: Do not add `Co-Authored-By`, `Generated with Claude`, `Built with AI`, or any similar attribution lines to commit messages or PR descriptions. Only add attribution if the user explicitly requests it.**
 
@@ -409,7 +411,7 @@ This summary ends `/work`. It does not end the turn when another skill loaded `/
 - **Don't** leave TodoWrite tasks unfinished -- track progress or lose track of what is done.
 - **Don't** move on at 80% -- finish the feature before starting something new.
 - **Don't** commit directly to `<default branch>`, `main`, `master`, `develop`, or `trunk` without explicit user permission.
-- **Don't** commit, push, or create a PR without asking the user first via `AskUserQuestion` -- every git action in Phase 5 requires explicit confirmation.
+- **Don't** commit, push, or create a PR without asking the user first via `AskUserQuestion` -- every git action in Phase 5 requires explicit confirmation, except the commit under auto mode or the recorded permission in `skills/commit/SKILL.md`.
 - **Don't** add AI attribution to commits or PRs (`Co-Authored-By`, `Generated with Claude`, etc.) unless the user explicitly asks for it.
 - **Don't** trigger another review cycle after completing a review-fix plan -- Phase 4c verification is the terminal quality gate. Dispatching review agents on review-fix work creates infinite loops.
 - **Don't** spawn subagents when 1-2 tasks are left after joining -- the overhead exceeds the benefit. Use sequential execution.
