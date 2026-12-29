@@ -110,7 +110,7 @@ Then print one line as "Name the work" says, and go by `stage:` -- `build` is St
 
 ## Step 4 -- Build
 
-1. **Pick the starting branch.** With a clean working tree, switch without asking and say so in one line: to the branch in `branch:`, created with `git checkout --no-track -b <name> <default branch>` when it does not exist; or, when a merged pull request covers the current branch by the test in Step 2, to `<default branch>`, updated with `git pull --ff-only`. Without `--no-track`, a branch started from `origin/<name>` would track the shared branch. Ask instead when:
+1. **Pick the starting branch.** With a clean working tree, switch without asking and say so in one line: to the branch in `branch:`, created with `git checkout --no-track -b <name> <default branch>` when it does not exist; or, when a merged pull request covers the current branch by the test in Step 2, to `<default branch>`, updated with `git pull --ff-only`. Without `--no-track`, a branch started from `origin/<name>` would track the shared branch. A journal tracked in git does not make the tree unclean here. Ask instead when:
    - the tree is not clean: which files belong to this work, and that the user sets the others aside before the build, because an unrelated edit would later mislead the review and stop the pull request;
    - the pull fails;
    - `branch:` is `none` and the current branch holds commits of other unmerged work.
