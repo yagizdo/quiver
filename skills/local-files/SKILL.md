@@ -20,12 +20,13 @@ Reference skill read by every skill that writes into one of the directories belo
 | `.claude/ship/` | `/quiver:ship` |
 | `.claude/flow/` | `/quiver:flow` |
 | `.claude/worktrees/` | Claude Code, one folder per agent; `/work` applies the rule before it starts them |
+| `CLAUDE.local.md` | `/quiver:setup` |
 
 A review written to a path the user chose with `--output` or `--set-output` is the user's location, not one of these, and the rule does not apply to it.
 
 ## Keep-Local Rule
 
-Apply once per directory per run, before the first write into it. `<dir>` is the directory's path relative to the project root, with no trailing slash.
+Apply once per directory per run, before the first write into it. `<dir>` is the directory's path relative to the project root, with no trailing slash. `CLAUDE.local.md` is a single file: use its path with no trailing `/` and no `/x`, both in `git check-ignore -q` and in the exclude line.
 
 1. Outside a git repository (`git rev-parse --git-dir` fails), do nothing.
 2. When `git ls-files <dir>` prints anything, or the project's instructions (`CLAUDE.md`, `AGENTS.md`, or equivalent) say to track the directory, change nothing. Tracked files mean the project chose to keep them in git.

@@ -99,7 +99,7 @@ The script symlinks Quiver into every runtime it detects, and prints the install
 | Component | Count |
 |-----------|-------|
 | Hooks | 4 |
-| Skills | 23 |
+| Skills | 24 |
 | Agents | 21 |
 
 ## What Do I Use?
@@ -241,6 +241,7 @@ Re-review detection: if you run `/quiver:review` again on the same branch after 
 
 | Situation | Command | What happens |
 |-----------|---------|--------------|
+| Want Quiver to stop asking the same questions in this project | `/quiver:setup` | Asks once how commits and pushes should work, which language to write in, and which checks and review rules apply, then writes the answers into your instruction files |
 | Want an AGENTS.md for the project | `/create-agents-md` | Analyzes project context and generates an operational checklist |
 
 ## Hooks
