@@ -32,7 +32,7 @@ Print what was found in at most three lines. Never ask for something the files a
 
 ## Step 2 -- Ask in two rounds
 
-One `AskUserQuestion` call per round. Leave out a question the project's files or the user's general instructions already answer. An answer this skill recorded earlier is not left out: ask it again, mark it as the current one, and name it in the question, so that running setup again changes it.
+One `AskUserQuestion` call per round. Leave out a question the project's files already answer. The user's general instructions can answer only the language question: a general rule about commits or pushes never removes a question. An answer this skill recorded earlier is not left out: ask it again, mark it as the current one, and name it in the question, so that running setup again changes it.
 
 **Round one -- how Quiver works for you**
 
