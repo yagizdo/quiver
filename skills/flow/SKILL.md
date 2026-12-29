@@ -154,7 +154,7 @@ When the current branch is not the one in `branch:`, offer to switch to it; if t
 
 - A fix that contradicts a recorded decision is not made; it goes to the open findings.
 - Write the fix plan as the "Stage: fix" section of `skills/ship/SKILL.md` describes, at `<plans directory>/<date>-<phase>-fix-plan.md`, leaving out any command field the phase's plan does not have. The questions and the status changes of that section do not apply here.
-- **Hand-off:** invoke the `work` skill with the fix plan's path and `--auto`, plus `--no-commit` when that is the recorded choice. The fix goes on the branch in `branch:`.
+- **Hand-off:** invoke the `work` skill with the fix plan's path and `--auto`, plus `--no-commit` unless the recorded answer is to commit. The fix goes on the branch in `branch:`.
 - The moment this fix round's Phase 5d summary is printed, continue here, not in Step 4: add the files it changed to `## Changed Files`, and set `branch:` again when the round moved to a new branch.
 
 List what was not fixed and the findings marked `Verification: unverified`, and write both under the handoff's `## Known Traps` so a later session can repeat them. There is no second review. Go to **Check**.
@@ -183,7 +183,7 @@ List what was not fixed and the findings marked `Verification: unverified`, and 
   - <item> -- accepted: <what is missing> (<who>, <date>; <reason | no reason given>)
   ```
 
-- **Fix round, without a question,** when the work is not merged and the `Fix plan:` line names no plan: one plan covers every `not met` item a change to the code can fix, at `<plans directory>/<date>-<phase>-closing-fix-plan.md`, with `status: active`, no `review_source:`, the original plan's Global Constraints, and one task per item. Write its path to the `Fix plan:` line before the hand-off. Invoke the `work` skill as the hand-off in **Fix** does, with `--auto`, and `--no-commit` when that is the recorded choice. The moment its Phase 5d summary is printed, add the changed files to `## Changed Files` and check every item again. Say that no review read this fix.
+- **Fix round, without a question,** when the work is not merged and the `Fix plan:` line names no plan: one plan covers every `not met` item a change to the code can fix, at `<plans directory>/<date>-<phase>-closing-fix-plan.md`, with `status: active`, no `review_source:`, the original plan's Global Constraints, and one task per item. Write its path to the `Fix plan:` line before the hand-off. Invoke the `work` skill as the hand-off in **Fix** does, with `--auto`, and `--no-commit` unless the recorded answer is to commit. The moment its Phase 5d summary is printed, add the changed files to `## Changed Files` and check every item again. Say that no review read this fix.
 - **Items that still fail** stay `not met` and are named before the closing question. The closing answer that opens the pull request turns them into `accepted`, with the date and "no reason given" or the reason the user typed.
 - **Next:** back to Step 7 when it sent you here; otherwise Step 6, item 1.
 
