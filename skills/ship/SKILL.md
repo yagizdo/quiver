@@ -344,7 +344,7 @@ Ship implements nothing here: it hands the plan to `/work`.
 
 **Continue.** The moment `/work`'s Phase 5d summary is printed, record `branch:` as the current branch, write `stage: verify` and its `## Log` line, print `> The code is written. Checking that it builds, passes its tests, and starts.`, and continue into the verify stage in the same turn -- before the turn ends, before any other question, and however long the run was. A run that stopped for a blocker and resumed on the user's answer is still this run, and its 5d summary is the same signal. A `/work` run that stopped on a blocker or a merge conflict has said so; still continue -- the final report is where the remaining work is listed. A turn that ended on the summary is recovered by the next `/quiver:ship` from the plan's `status: completed`, as Step 1 describes.
 
-**Re-entry.** A phase resumed at this stage invokes `/work` with the same plan path and `--auto`. For a plan of 3+ tasks `/work` resumes from its ledger at `.claude/work/<plan-basename>/progress.md` and re-dispatches no task carrying a `complete` line. A 1-2 task plan, or a plan started in a repository with no commit yet, has no ledger; `/work` runs it from the top on the branch that carries the earlier commits.
+**Re-entry.** A phase resumed at this stage invokes `/work` with the same plan path and `--auto`. When `/work` ran the plan with agents, it resumes from its ledger at `.claude/work/<plan-basename>/progress.md` and re-dispatches no task carrying a `complete` line. A plan `/work` ran in the session, or one started in a repository with no commit yet, has no ledger; `/work` runs it from the top on the branch that carries the earlier commits.
 
 ## Stage: verify
 
@@ -401,7 +401,7 @@ Read the report in `review_report:`. A confirmed finding is one in `## Findings`
 
 **When `fix_rounds` is already 1,** this report came from the review after the fix round. Fix nothing: write `stage: done` and go to the done stage, which lists its confirmed findings as open. One fix round per phase.
 
-**Re-entry.** When `fix_plan:` is not `none`, an earlier run already asked the questions below and wrote the fix plan. Ask nothing, write no plan, and go to the hand-off with the plan in `fix_plan:`. For a plan of 3+ tasks `/work` resumes from its ledger and re-dispatches no task carrying a `complete` line, as the build stage's re-entry describes; a new plan name would key a new ledger and run the committed tasks again.
+**Re-entry.** When `fix_plan:` is not `none`, an earlier run already asked the questions below and wrote the fix plan. Ask nothing, write no plan, and go to the hand-off with the plan in `fix_plan:`. When `/work` ran the fix plan with agents, it resumes from its ledger and re-dispatches no task carrying a `complete` line, as the build stage's re-entry describes; a new plan name would key a new ledger and run the committed tasks again.
 
 **With no confirmed finding,** write `stage: done` and go to the done stage.
 

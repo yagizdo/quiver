@@ -1,6 +1,6 @@
 # Orchestrator Reference
 
-This document defines the subagent orchestration logic used by the work skill when a plan has 3+ tasks. It is NOT a standalone skill — it is referenced by `skills/work/SKILL.md` Phase 2.5.
+This document defines the subagent orchestration logic used by the work skill when 3 or more tasks are left after small tasks that share files are joined, or when a ledger for the plan already exists. It is NOT a standalone skill -- it is referenced by `skills/work/SKILL.md` Phase 2.5.
 
 > **Scope:** This document is the reference for subagent orchestration in Quiver -- dependency resolution, worktree isolation, task briefs, and the merge procedure. Any skill that dispatches implementation subagents reads it here.
 
@@ -127,7 +127,18 @@ Tasks 2 and 3 both touch `src/api/users.ts`. Since 2 < 3, Task 3 gets an implici
 
 The graph is built from the plan's file lists only. An edit a subagent reports on a `DISCOVERED` line (Section 2) is outside it by construction -- the file was not known when the groups were formed -- so two parallel tasks can discover the same file. That case is caught at the merge, not here.
 
-### Step 3 — Build Execution Groups
+### Step 3 -- Joined Tasks
+
+`skills/work/SKILL.md` Phase 2.5 decides which tasks are joined. A set is one node in the graph: one agent, one worktree, one branch, one brief, one report. It waits for everything its tasks wait for outside the set, and whatever waits for one of its tasks waits for the set. For file names and the prompt, `<N>` is its lowest task number.
+
+- **Brief:** each task's own text in plan order, each under its own title with its own file list and acceptance criteria. The other brief items appear once.
+- **Tracking:** `TaskCreate` and `TaskUpdate` keep one entry per plan task, and all entries of a set change together, because `/work` 4a and 4c read them per task. The group announcement and the end tables list each task too.
+- **Ledger:** the `dispatched` line lists every task number. On DONE, append one `complete` line per task, all with the same branch and commits. The branch merges once; then append one `Task <N>: merged` line per task, and read them all back before Worktree Cleanup.
+- **Blocked or failed:** on a returned `STATUS | BLOCKED` or `STATUS | FAILED`, append no line and do not merge. Print `Tasks <numbers> did not finish together. Running them one at a time.`, add `The unfinished attempt is in <path>.` only when the completion notification names a path, and dispatch the tasks separately, in plan order, each with its own brief and as its own group, before the next group. From then on each is an ordinary task and is not joined again in this run. Without this, one failing task takes the finished ones with it.
+- **Done but not found:** the two DONE returns that Result Collection turns into BLOCKED (git cannot find the commit; changes left uncommitted) are not split. The user is asked, with one `blocked` line per task.
+- **Resume:** join only tasks that have no `complete`, `blocked`, or `failed` line and that no `dispatched` line lists alone, so a set that was split stays split.
+
+### Step 4 -- Build Execution Groups
 
 After resolving all dependencies (explicit + implicit), partition tasks into execution groups:
 
@@ -155,6 +166,8 @@ Dependencies:
 Dispatching Group 0...
 ```
 
+A joined set is one entry in its group, such as `Tasks 2, 3 [one agent, same file]`.
+
 ---
 
 ## 2. Subagent Dispatch
@@ -180,7 +193,7 @@ The dispatch is a file handoff, not a paste. The task's requirements go to disk 
 **Part 2 -- the dispatch prompt.** The prompt carries no plan prose. Its context section is exactly three items -- the plan preamble, other tasks' text, and summaries of completed tasks are all excluded:
 
 ```
-Task {N} of {total}, execution group {G}.
+Task {N} of {total}, execution group {G}. {For a joined set only: Your brief holds tasks <numbers>.}
 
 Your requirements are in {workspace}/task-{N}-brief.md. Read it first.
 It lists the files you may create, modify, and test.
@@ -194,6 +207,7 @@ Write your full account to {workspace}/task-{N}-report.md with a shell command (
 4. Implement the changes described, following the codebase's existing conventions, then run the test command again exactly as written. When the Test command line reads none, run nothing and report TESTS | skipped: <the reason on that line>. On a failure, fix and run again, at most three runs after the implementation exists -- the red run in instruction 3 is not one of the three attempts. When the third run still fails, stop, report STATUS | FAILED, and put the first failing test and its first error line on REASON. Never grant yourself more attempts.
 5. Check the result against the brief: for each acceptance criterion, name the change or the test that meets it. When nothing meets one, finish that work and run the test command again, within the same three runs.
 6. Commit each logical unit on your worktree branch, writing each commit message by the brief's ## Commit Messages section, then report every commit on a COMMITS line. If the tree already matched the spec and there was nothing to commit, return no COMMITS line.
+7. When the brief holds several tasks, do instructions 3 to 6 for each task in turn and commit it before starting the next, with three runs per task. Return DONE only when all are finished, with one TDD line per task in that order and the last run on the TESTS line. On BLOCKED or FAILED, name the task on REASON.
 
 ## Constraints
 - Modify the files listed in the brief. When the task cannot work without a change in a file the brief does not list -- an import, a registration, a route entry, a config key, an export the brief's file needs -- make that change, keep it as small and additive as you can, and report it on a DISCOVERED line. A change that is a deliverable of its own -- a new module, a feature the brief does not describe, a rewrite of a file another task owns -- is not discovered work: report BLOCKED naming it.
@@ -216,7 +230,7 @@ COMMITS | <short sha> <subject>                 (zero or more lines, one per com
 TESTS | <command> -> exit <code>: <summary line>
 TESTS | skipped: <reason>                       (the alternate form; exactly one TESTS line is returned)
 TDD | red: <command> -> exit <code>: <failing test> -- <first error line>
-TDD | skipped: <reason>                         (the alternate form; exactly one TDD line is returned)
+TDD | skipped: <reason>                         (the alternate form; exactly one TDD line per task in the brief)
 DISCOVERED | <repo-relative path> | <one line: what changed and why the task needed it>   (zero or more lines)
 REASON | <one line, only when STATUS is not DONE>
 REPORT | <absolute path of the report you wrote>
@@ -260,8 +274,8 @@ Status is read from the return contract's `STATUS` line, not from the prose of a
 | Status | Detection | Action |
 |--------|-----------|--------|
 | **DONE** | `STATUS \| DONE` | When there is a `COMMITS` line, check the return against git first, as two separate commands from the main checkout: `git rev-parse --verify --quiet refs/heads/<branch>` and `git merge-base --is-ancestor <head7> <branch>`. If either exits nonzero and the harness has not yet notified you that this task's agent finished, append nothing, print `Task <N> reported finishing on <branch> at <head7>, but git has no such branch or commit -- waiting for its real result.`, and keep waiting for that notification. If the notification has arrived, handle the task as BLOCKED with the reason `returned branch <branch> and commit <head7>, which git cannot find`; a `blocked` line does not stop the next invocation from re-dispatching it. Otherwise append `Task <N> [<task title>]: complete (branch <branch>, commits <base7>..<head7>)`, taking `<branch>` from `BRANCH`, `<base7>` from `BASE`, and `<head7>` from the short sha on the last `COMMITS` line, and queue the branch for merge. With no `COMMITS` line, check for work it forgot to commit before appending anything. The agent's completion notification names its worktree path when Claude Code kept the worktree, and names none when it removed one that held no change and no commit. With a path, run `git -C <path> status --porcelain --untracked-files=normal`. When there is no path, or the status prints nothing, write `commits none` and queue no branch. When it prints files, the task is not finished: handle it as BLOCKED with the reason `said it was done but committed nothing; its changes are in <path>`, and name the files when you report it. Do not read the report file. |
-| **BLOCKED** | `STATUS \| BLOCKED` | Read `{workspace}/task-<N>-report.md`, then the task's brief and the plan. When they already settle the question, dispatch the task once more as described under Handling BLOCKED/FAILED tasks. Otherwise append `Task <N> [<task title>]: blocked -- <one-line reason>`, taking the reason from `REASON`, pause dependents, and report to the user. |
-| **FAILED** | `STATUS \| FAILED` | Append `Task <N> [<task title>]: failed -- <one-line reason>`, taking the reason from `REASON`. Read `{workspace}/task-<N>-report.md` for the detail. Pause dependents, report to the user. |
+| **BLOCKED** | `STATUS \| BLOCKED` | For a joined set, do what Section 1 Step 3 says instead. Otherwise read `{workspace}/task-<N>-report.md`, then the task's brief and the plan. When they already settle the question, dispatch the task once more as described under Handling BLOCKED/FAILED tasks. Otherwise append `Task <N> [<task title>]: blocked -- <one-line reason>`, taking the reason from `REASON`, pause dependents, and report to the user. |
+| **FAILED** | `STATUS \| FAILED` | For a joined set, do what Section 1 Step 3 says instead. Otherwise append `Task <N> [<task title>]: failed -- <one-line reason>`, taking the reason from `REASON`. Read `{workspace}/task-<N>-report.md` for the detail. Pause dependents, report to the user. |
 
 An agent that returns nothing -- killed on a terminal error, or skipped -- is neither blocked nor complete. Append no ledger line for it. The absent `complete` line is what makes the next invocation re-dispatch it cleanly.
 
@@ -271,6 +285,7 @@ The git check on a DONE return exists because the orchestrator has written a `co
 
 **Handling BLOCKED/FAILED tasks:**
 
+- A joined set that returns BLOCKED or FAILED is split first, as Section 1 Step 3 says, before any rule below, the auto-mode acceptance included.
 - All tasks that have a direct or transitive dependency on a BLOCKED/FAILED task are paused — they do not dispatch.
 - Tasks in the same or later groups that are independent of the failed task continue normally.
 - **A blocker the brief or the plan already settles gets one more dispatch, not a question.** Rewrite the brief with the line `Answer to an earlier blocker: "<quoted line>" (<brief or plan>)` directly under the task's own text, delete the old report as Prompt Template Part 1 item 2 describes, print `Task <N> stopped on a question the plan already answers. Running it again.`, and dispatch the task again. Append no `blocked` line; the ledger gets one only when the user is asked. A line settles the question only when the task can go on without breaking anything the brief fixes. A line that repeats the `## Interfaces` signature or the Global Constraint the task says it has to break settles nothing, and neither does one that can be read two ways. A failed worktree sync, a DONE return git cannot find, and a DONE return with uncommitted files are not questions and never take this path. A brief that already carries an `Answer to an earlier blocker:` line has had its second run.
