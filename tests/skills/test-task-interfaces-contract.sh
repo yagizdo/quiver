@@ -17,6 +17,10 @@
 # "omits the `## Interfaces` heading" clause is one careless edit from deletion, and deleting it
 # turns a valid empty state into noise.
 #
+# Section 6 guards the second field the two share, `blockedBy: [<task numbers>]`, which /plan and
+# /quiver:ship write and the orchestrator reads. Without the line, /work runs a task beside the one
+# it needs, and nothing reports it.
+#
 # It reads the real files. It never writes a fixture and greps it with a rule hardcoded here --
 # that form passes whatever the fixture says, which is the opposite of a drift guard.
 #
@@ -27,6 +31,7 @@ set -u
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PLAN="$REPO_ROOT/skills/plan/SKILL.md"
 ORCH="$REPO_ROOT/skills/work/orchestrator.md"
+SHIP="$REPO_ROOT/skills/ship/SKILL.md"
 
 EXIT=0
 pass() { echo "  PASS: $1"; }
@@ -132,6 +137,26 @@ if grep -Fq -- 'omits the `## Interfaces` heading' "$ORCH"; then
 else
   fail "skills/work/orchestrator.md no longer says it omits the '## Interfaces' heading -- a plan whose tasks share no symbol would get an empty heading in every brief, which reads as 'this task has no collaborators' rather than 'this plan declared none'"
 fi
+
+# --- Task order ---
+# Line-anchored on the producer side for the reason section 2 gives: the line has to be shown
+# where a plan writes it.
+echo ""
+echo "=== 6. blockedBy is written and read ==="
+
+if grep -Eq '^blockedBy: \[' "$PLAN"; then
+  pass "skills/plan/SKILL.md writes 'blockedBy: [' at the start of a line"
+else
+  fail "skills/plan/SKILL.md has no line starting with 'blockedBy: [' -- plans carry no task order, and /work runs a task beside the one it needs"
+fi
+
+for consumer in "$ORCH" "$SHIP"; do
+  if grep -Fq -- 'blockedBy' "$consumer"; then
+    pass "${consumer#$REPO_ROOT/} names 'blockedBy'"
+  else
+    fail "${consumer#$REPO_ROOT/} no longer names 'blockedBy' -- one side of the field was renamed, and dependent tasks run in parallel again"
+  fi
+done
 
 echo ""
 echo "================================"

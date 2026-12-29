@@ -298,7 +298,20 @@ Worked example:
 
 **Files:** Create `src/manifest.py`, Test `tests/test_manifest.py`
 **Provides:** `parse_manifest(path: str) -> dict` in `src/manifest.py` -- raises `ManifestError` on malformed input
+
+### Task 4 -- Add the check command
+
+**Files:** Create `src/cli.py`, Test `tests/test_cli.py`
+blockedBy: [3]
 ```
+
+Task 4 calls `parse_manifest`, so it waits for Task 3.
+
+**Task order (per task):**
+- The field is a line `blockedBy: [<task numbers>]` below the task's `**Files:**` line, after `**Provides:**` when there is one. `/work` starts the task only after those tasks are merged.
+- Write it when the task's code or its tests cannot run until the other task's change is in place: it imports, calls, extends, or reads something that task creates. A task that only mentions a name, such as a docs task, does not need it.
+- Tasks that list the same file need no line: `/work` runs those in plan order by itself.
+- Name direct dependencies only, always lower task numbers. A task that waits for nothing carries no line, never `blockedBy: []`. Each needless entry makes the build slower.
 
 **Test-first task ordering (when the project has tests):**
 If the code-navigator agent found an existing test framework, order each task's steps as `skills/tdd/SKILL.md` describes: the test step comes first and names the test file, the test name, the behavior it asserts, and the failure it is expected to produce; the implementation step follows it; each of the two names the run that proves it. `/plan` orders the steps and does not resolve the test command -- `/work` decides at its Phase 2.5 resolution whether the cycle binds and reports `skipped:` with the reason when it does not.
@@ -367,14 +380,16 @@ If the plan has no `## Global Constraints` section, this check is a no-op -- pro
 
 ### Check 8: Interface declaration
 
-If no symbol in the plan is named by more than one task, this check is a no-op -- produce no finding and move on. Otherwise reuse the cross-task symbol set Check 2 already extracted; this check asks a second question of that same set rather than building its own. For every symbol one task creates and another task names, verify the creating task carries a `**Provides:**` entry for it with a full signature and the file path it lives in, and add the entry when it is missing. If two tasks each declare an entry for the same symbol, keep the one in the earlier task and delete the other -- the task that creates the symbol owns its declaration. (ADD)
+If no symbol in the plan is named by more than one task and the plan has no `blockedBy` line, this check is a no-op -- produce no finding and move on. A plan with a `blockedBy` line is always checked. Otherwise reuse the cross-task symbol set Check 2 already extracted; this check asks a second question of that same set rather than building its own. For every symbol one task creates and another task names, verify the creating task carries a `**Provides:**` entry for it with a full signature and the file path it lives in, and add the entry when it is missing. If two tasks each declare an entry for the same symbol, keep the one in the earlier task and delete the other -- the task that creates the symbol owns its declaration. (ADD)
+
+Then check task order. For every task that needs another task's symbol to run, add the missing `blockedBy` entry unless the two share a file. (ADD) An entry that names no task, or a later one, is fixed by moving the task or correcting the number. (REORDER)
 
 ### Action routing
 
 After running all 8 checks:
 - **FIX:** auto-fix by editing the plan content inline.
 - **ADD:** draft and insert missing content (tasks, acceptance criteria, file map entries).
-- **REORDER:** move affected tasks to satisfy dependency ordering.
+- **REORDER:** move affected tasks to satisfy dependency ordering. After a move that changes task numbers, correct every `blockedBy` entry and every "Task N" reference.
 - **NOTE:** accumulate silently. If any NOTE findings exist, insert a `### Plan Guard Notes` subsection in the plan's Context section before the user sees the plan.
 
 After applying fixes, proceed to Step 6.5. No re-run of checks. The human review gate (Step 7) is the convergence anchor.
