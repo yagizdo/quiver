@@ -71,7 +71,7 @@ A check that needs a running service, a device, or money is not run and not offe
 
 ## Step 4 -- Show the exact text
 
-For each file that changes, print the lines that will be added or replaced, and say whether the file goes into git or stays on this computer. Then ask:
+For each file that changes, print the lines that will be added, replaced, or removed, and say whether the file goes into git or stays on this computer. A rule this skill wrote to `REVIEW.md` earlier and the user no longer selects is shown as a removal. Then ask:
 
 - "Write it" -- The files are written as shown.
 - "Change something" -- You say what, and the new text is shown again.
@@ -85,7 +85,7 @@ For each file that changes, print the lines that will be added or replaced, and 
 - a Quality Checks section with the chosen commands, opening with "Run these before calling work done:";
 - when review rules were chosen, the line "Read `REVIEW.md` before writing code, and do not loosen it to make a change pass."
 
-**`REVIEW.md`** gets the chosen rules, worded for the languages the project uses. In an existing file, add them and leave its other lines as they are.
+**`REVIEW.md`** gets the chosen rules, one line each, worded for the languages the project uses and starting with the choice's English name, as in `- Weakened tests: ...`. That start marks a rule this skill wrote. In an existing file, add the chosen ones it lacks, remove the marked ones no longer selected, and leave every other line as it is.
 
 **`CLAUDE.local.md`** gets the personal answers. Before the first write, apply the keep-local rule in `skills/local-files/SKILL.md` to it. When git already tracks this file, write no personal answer and say why: everyone who clones the project would get your permissions. Write one line per answer:
 

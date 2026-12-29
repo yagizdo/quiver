@@ -17,6 +17,7 @@
 - [ ] Project with only `AGENTS.md`: the team text goes there, and the new `CLAUDE.local.md` starts with `@AGENTS.md`.
 - [ ] Project with neither instruction file: a new `AGENTS.md` is created only when there is team text for it.
 - [ ] Second run: the recorded answers are asked again and named as current; changing one replaces its line and leaves the rest.
+- [ ] Second run with a review rule unselected: its line is shown as a removal, "Write it" removes it, and a hand-written line in `REVIEW.md` stays.
 - [ ] A check that fails today: the question offers to leave it out first.
 - [ ] A tracked `CLAUDE.local.md`: no personal answer is written and the reason is said.
 - [ ] "I commit myself": the file says so, and a push without asking is not recorded.
