@@ -101,7 +101,7 @@ Run `/quiver:setup` once in a project to set how commits, checks, and reviews wo
 | Component | Count |
 |-----------|-------|
 | Hooks | 4 |
-| Skills | 24 |
+| Skills | 25 |
 | Agents | 21 |
 
 ## What Do I Use?
