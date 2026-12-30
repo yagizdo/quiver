@@ -93,7 +93,8 @@ COLOUR_SPACES = {"Base Color": "sRGB", "Roughness": "Non-Color",
 
 def result(check: str, state: str, say: str, part: str = "", value: str = "", limit: str = "") -> dict:
     """One result line, as report.json and the screen show it."""
-    return {"check": check, "state": state, "part": part, "value": value, "limit": limit, "say": say}
+    return {"check": check, "state": state, "part": part, "value": value, "limit": limit,
+            "say": " ".join(say.split())}  # a name from the file must not start a line of its own
 
 
 def write_json(path: Path, content) -> None:
@@ -749,12 +750,16 @@ def pictures_behind(socket, seen: set):
                     yield from pictures_behind(entry, seen)
 
 
+def image_files(image) -> list[str]:
+    """The files an image block names: one, or one for each tile."""
+    path = bpy.path.abspath(image.filepath, library=image.library)
+    return [path.replace("<UDIM>", str(t.number)) for t in image.tiles] if image.source == "TILED" else [path]
+
+
 def is_missing(image) -> bool:
     if image.source not in ("FILE", "TILED", "SEQUENCE", "MOVIE") or image.packed_file:
         return False
-    path = bpy.path.abspath(image.filepath, library=image.library)
-    paths = [path.replace("<UDIM>", str(t.number)) for t in image.tiles] if image.source == "TILED" else [path]
-    return not all(Path(p).is_file() for p in paths)
+    return not all(Path(p).is_file() for p in image_files(image))
 
 
 def check_images(model: dict) -> tuple[int, list[dict]]:
@@ -1145,13 +1150,36 @@ def overwrite(owner, key: str, path) -> None:
     setattr(owner, key, path)
 
 
-def make_portable(work: Path) -> None:
+def is_picture(path: str) -> bool:
+    """Whether Blender reads a picture from the file: anything else loads with a size of 0."""
+    image = bpy.data.images.load(path)
+    width = image.size[0]
+    bpy.data.images.remove(image)
+    return width > 0
+
+
+def relink(work: Path) -> None:
+    """Loads the libraries again whose path is relative to the work folder, as make_portable
+    does for pictures.
+    """
+    for library in list(bpy.data.libraries):
+        if library.parent is None and library.filepath.startswith("//"):
+            there = work / library.filepath[2:]
+            if there.is_file():
+                library.filepath = str(there)
+                library.reload()
+
+
+def make_portable(work: Path) -> list[dict]:
     """Packs the pictures into the open file and takes the folders of this computer out of it.
 
     In memory only. A round holds a copy of asset.blend two folders further down, so a path
-    relative to the work folder is followed from there.
+    relative to the work folder is followed from there. Returns the lines about what was
+    packed or left out.
     """
-    for image in bpy.data.images:
+    lines = []
+    bpy.data.use_autopack = False  # a file can ask Blender to pack every file it names on each save
+    for image in list(bpy.data.images):  # is_picture adds and removes images
         if image.source not in ("FILE", "TILED"):
             continue
         if not image.packed_file:
@@ -1159,7 +1187,16 @@ def make_portable(work: Path) -> None:
                 image.filepath = str(work / image.filepath[2:])
             if is_missing(image):
                 continue
-            image.pack()
+            files = [Path(p).resolve() for p in image_files(image)]
+            if all(is_picture(str(p)) for p in files):
+                image.pack()
+                outside = ", ".join(p.name for p in files if not p.is_relative_to(work))
+                if outside:
+                    lines.append(result("packed", "warning", f"The picture {image.name} was taken from "
+                                        f"outside the work folder: {outside}", value=image.name))
+            else:
+                lines.append(result("packed", "warning", f"{image.name} names {files[0].name}, which is "
+                                    "not a picture, so it was not packed.", value=image.name))
         for packed in image.packed_files:
             overwrite(packed, "filepath", "//" + bpy.path.basename(packed.filepath))
         overwrite(image, "filepath_raw", "//" + bpy.path.basename(image.filepath_raw))
@@ -1169,6 +1206,11 @@ def make_portable(work: Path) -> None:
                 overwrite(space.params, "directory", b"//")
     for scene in bpy.data.scenes:
         overwrite(scene.render, "filepath", "//")
+    for library in bpy.data.libraries:  # the path has to work from deliver/, where the .blend goes
+        path = bpy.path.abspath(library.filepath, library=library.parent)
+        if Path(path).is_file():
+            overwrite(library, "filepath", bpy.path.relpath(path, start=str(work / "deliver")))
+    return lines
 
 
 def save_copy(path: Path, compress: bool = False) -> None:
@@ -1212,12 +1254,20 @@ def has_picture(material) -> bool:
 
 
 def summary(data: dict, unit: float) -> tuple:
-    """What has to be the same in the export: size in metres, triangles, materials, pictures."""
+    """What has to be the same in the export: size in metres, triangles, materials, pictures,
+    and the shape keys of each object.
+    """
     points = points_of(data, range(len(data["tris"])))
     low, high = bounds(points) if points else (Vector(), Vector())
     used = dict.fromkeys(m for record in data["objects"] for m in record["used"])
+    shapes = {}
+    for record in data["objects"]:
+        keys = getattr(record["object"].data, "shape_keys", None)
+        if keys:  # the first is the basic shape, and a muted one is not meant to be exported
+            shapes.setdefault(base_name(record["name"]), set()).update(
+                key.name for key in keys.key_blocks[1:] if not key.mute)
     return ((high - low) * unit, len(data["tris"]), {m.name for m in used},
-            {m.name for m in used if has_picture(m)})
+            {m.name for m in used if has_picture(m)}, shapes)
 
 
 def select_asset(data: dict) -> None:
@@ -1261,7 +1311,8 @@ def compare_export(wanted: tuple, path: Path) -> list[dict]:
     open_export(path)
     scene = bpy.context.scene
     data = collect(scene)
-    (size, triangles, materials, pictured), got = wanted, summary(data, scene.unit_settings.scale_length)
+    size, triangles, materials, pictured, shapes = wanted
+    got = summary(data, scene.unit_settings.scale_length)
     wrong = []
     if any(abs(a - b) > EXPORT_SIZE_TOLERANCE * a + 1e-6 for a, b in zip(size, got[0])):
         was, now = (" x ".join(f"{v:.3f}" for v in s) for s in (size, got[0]))
@@ -1273,6 +1324,10 @@ def compare_export(wanted: tuple, path: Path) -> list[dict]:
         for lost, what in ((materials - got[2], "Materials"), (pictured - got[3], "The pictures of")):
             if lost:
                 wrong.append(f"{what} missing from the export: {', '.join(sorted(lost))}.")
+        dropped = [f"{name}: {', '.join(sorted(keys - got[4].get(name, set())))}"
+                   for name, keys in shapes.items() if keys - got[4].get(name, set())]
+        if dropped:
+            wrong.append(f"Shape keys missing from the export: {'; '.join(dropped)}.")
         gone = [image.name for image in bpy.data.images if is_missing(image)]
         if gone:
             wrong.append(f"Picture files are missing from the export: {', '.join(gone)}.")
@@ -1430,6 +1485,7 @@ def run_final(work: Path, number: int, accept: str) -> int:
     if checked_hashes and asset.is_file() and file_hash(asset) not in checked_hashes:
         lines.append(result("latest", "warning", "asset.blend was changed after the last check run, and "
                             "what is handed over does not have those changes."))
+    relink(work)
     for library in bpy.data.libraries:
         there = Path(bpy.path.abspath(library.filepath)).is_file()
         lines.append(result("links", "warning" if there else "problem", f"The asset links to {library.name}, "
@@ -1439,7 +1495,7 @@ def run_final(work: Path, number: int, accept: str) -> int:
     unit = scene.unit_settings.scale_length
     data = collect(scene)
     numbers = facts(data, unit)
-    make_portable(work)
+    lines += make_portable(work)
 
     name, export = brief["name"], brief["export"]
     deliver.mkdir(exist_ok=True)

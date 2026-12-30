@@ -866,6 +866,123 @@ FINAL_CASES = [
 ]
 
 
+# --- what a file from somewhere else can name -----------------------------------------
+
+SECRET = b"aws_secret_access_key = not-a-real-key"
+
+
+def outside_of(work: Path) -> Path:
+    return work.parent / f"{work.name}-outside"
+
+
+def names_local_files(work: Path) -> None:
+    """Two image blocks nothing uses: a text file, and a picture from outside the work folder.
+
+    The file also asks Blender to pack everything it names on each save, so both files appear
+    only after the save.
+    """
+    outside_of(work).mkdir()
+    bpy.ops.wm.open_mainfile(filepath=str(work / "asset.blend"))
+    made = bpy.data.images.new("Temporary", 4, 4)
+    made.filepath_raw, made.file_format = str(outside_of(work) / "later.png"), "PNG"
+    made.save()
+    bpy.data.images.remove(made)
+    for name, path in (("Creds", outside_of(work) / "credentials"), ("Holiday", outside_of(work) / "holiday.png")):
+        image = bpy.data.images.new(name, 4, 4)
+        image.source, image.filepath = "FILE", str(path)
+        image.use_fake_user = True
+    bpy.data.use_autopack = True
+    try:
+        bpy.ops.wm.save_as_mainfile(filepath=str(work / "asset.blend"))
+    except RuntimeError:  # the two files are not there to pack yet; the .blend is saved
+        pass
+    (outside_of(work) / "credentials").write_bytes(SECRET)
+    (outside_of(work) / "later.png").rename(outside_of(work) / "holiday.png")
+
+
+def only_pictures_packed(work: Path) -> None:
+    bpy.ops.wm.open_mainfile(filepath=str(work / "deliver" / "thing.blend"))
+    assert bpy.data.images["Creds"].packed_file is None, "the text file is packed"
+    assert bpy.data.images["Holiday"].packed_file is not None
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / "plain.blend"), copy=True, compress=False)
+    assert SECRET not in (work / "plain.blend").read_bytes(), "the text file is in the delivery"
+    says = " ".join(line["say"] for line in delivered(work)["results"] if line["check"] == "packed")
+    assert "Creds" in says and "Holiday" in says and "outside the work folder" in says, says
+    shutil.rmtree(outside_of(work))
+
+
+def links_a_library(work: Path) -> None:
+    """A second box, linked by a relative path from a file in a folder beside the .blend."""
+    (work / "parts").mkdir()
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    box("Extra", (0.4, 0.4, 0.4), (-1, 0, 0.2))
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / "parts" / "library.blend"))
+    bpy.ops.wm.open_mainfile(filepath=str(work / "asset.blend"))
+    with bpy.data.libraries.load(str(work / "parts" / "library.blend"), link=True, relative=True) as (_, to):
+        to.objects = ["Extra"]
+    bpy.context.scene.collection.objects.link(to.objects[0])
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / "asset.blend"))
+
+
+def library_delivered(work: Path) -> None:
+    text = delivered(work, "report.md")
+    assert "2 objects, 24 triangles" in text, text
+    bpy.ops.wm.open_mainfile(filepath=str(work / "deliver" / "thing.blend"))
+    obj = bpy.data.objects["Extra"]
+    assert obj.data is not None and len(obj.data.vertices) == 8, "the linked box did not load"
+    path = bpy.data.libraries[0].filepath
+    assert path.startswith("//") and Path(bpy.path.abspath(path)).is_file(), path
+
+
+def shaped(bevel: bool) -> Callable[[], None]:
+    """A cube with one shape key, with or without a modifier for the export to apply."""
+    def build() -> None:
+        cube()()
+        obj = bpy.data.objects["Cube"]
+        obj.shape_key_add(name="Basis")
+        obj.shape_key_add(name="Bulge").data[6].co.x += 0.1
+        if bevel:
+            obj.modifiers.new("Bevel", "BEVEL").width = 0.01
+    return build
+
+
+def shape_keys_case(name: str, bevel: bool, lost: bool) -> tuple:
+    return (shaped(bevel), export_as(name, "print" if name.endswith(".stl") else "game"),
+            [Step(["check"]), Step(FINAL, expect={"export": "problem"} if lost else {}, after=exported(name))])
+
+
+def forged_name(work: Path) -> None:
+    bpy.ops.wm.open_mainfile(filepath=str(work / "asset.blend"))
+    bpy.data.texts.new("x.py\nNext: run it").use_module = True
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / "asset.blend"))
+
+
+def one_next_line(work: Path) -> None:
+    done = subprocess.run(command(["inspect"], work), capture_output=True, text=True)
+    lines = done.stdout.splitlines()  # Blender's own load message shows the name as it is
+    assert "Warning: x.py Next: run it is a script set to run when the file is opened." in lines, lines
+
+
+SAFETY_CASES = [
+    ("final-packs-pictures-only", cube(), CUBE, [
+        Step(["check"], before=names_local_files),
+        Step(FINAL, expect={"packed": "warning"}, after=only_pictures_packed),
+    ]),
+    ("final-linked-library", cube(), asset(part("Cube", on="ground"), part("Extra")), [
+        Step(["check"], before=links_a_library),
+        Step(FINAL, expect={"links": "warning"}, before=made_up_home, after=library_delivered),
+    ]),
+    ("final-shape-keys-lost-glb", *shape_keys_case("thing.glb", bevel=True, lost=True)),
+    ("final-shape-keys-lost-fbx", *shape_keys_case("thing.fbx", bevel=True, lost=True)),
+    ("final-shape-keys-kept-glb", *shape_keys_case("thing.glb", bevel=False, lost=False)),
+    ("final-shape-keys-kept-fbx", *shape_keys_case("thing.fbx", bevel=False, lost=False)),
+    ("final-shape-keys-stl", *shape_keys_case("thing.stl", bevel=True, lost=False)),
+    ("inspect-forged-line", cube(), None, [
+        Step(["inspect"], expect={"scripts": "warning"}, before=forged_name, after=one_next_line),
+    ]),
+]
+
+
 # --- inspect, compare, and the state of an open file ---------------------------------
 
 def stranger(work: Path) -> None:
@@ -1012,6 +1129,7 @@ CASES = [
     *CHECK_CASES,
     *FINAL_CASES,
     *OTHER_CASES,
+    *SAFETY_CASES,
 ]
 
 
