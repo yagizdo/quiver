@@ -242,8 +242,6 @@ For Tier 2 agents, read the frontmatter the same way. If a Tier 2 file is missin
 
 Apply dispatch rules based on the Diff Manifest from Step 1.5.
 
-The canonical gate for every agent is the `## Dispatch Gates` table in `.claude/rules/review-agent-rules.md`. The per-agent rules restated below are a copy of it for the orchestrator's use, and `tests/skills/test-review-dispatch-contract.sh` is the binding that fails when the copies diverge. When a gate changes, change the table first.
-
 ### Review depth dispatch
 
 **If `review_mode = fast`:** Dispatch only these 5 agents:
@@ -279,7 +277,8 @@ All other agents are skipped in fast mode. Do not print skip notes for agents ex
 - **`senior-reviewer`**: Never dispatched in Step 2. This agent is a post-quality-check senior review, dispatched only in Step 3.75 after report-checker completes. Skip silently during agent discovery.
 - **`fix-reviewer`**: Never dispatched in Step 2. This agent is a post-senior-review fix-proposal check, dispatched only in Step 3.9 after senior-reviewer completes. It lives under `agents/debug/`, so Step 2a's discovery never sees it. Skip silently during agent discovery.
 - **`finding-verifier`**: Never dispatched in Step 2 -- it runs at Step 3.3, once per synthesized finding. Skip silently during agent discovery.
-- **Future agents**: Add a row to the `## Dispatch Gates` table in `.claude/rules/review-agent-rules.md` before the agent's first review run, then restate that row here. The table row is the gate. Until a row exists, the agent is dispatched on every diff regardless of what changed, and `tests/skills/test-review-dispatch-contract.sh` fails until one is added -- dispatching too much is recoverable, silently reviewing nothing is not.
+
+An agent found in Step 2a that this list does not name is dispatched on every diff: dispatching too much is recoverable, silently reviewing nothing is not.
 
 Spawn qualifying agents simultaneously using multiple Agent tool calls in a single response. Use the `quiver:{name}` identifier format described above as the `subagent_type`.
 
@@ -325,11 +324,6 @@ Each agent receives (in this order):
 
     {verbatim REVIEW.md text}
     ```
-
-### Adding future agents
-
-- **Review-scoped agents:** Create under `agents/review/` and register in `plugin.json`'s `agents` array. The orchestrator discovers them automatically via Tier 1.
-- **Cross-category agents:** Create under `agents/<category>/`, register in `plugin.json`, and add the path to the Tier 2 list in Step 2a. Add a dispatch rule in Step 2b.
 
 **No fallback polling.** After dispatching agents, wait for the harness's completion notification before moving to Step 3 -- never call `ScheduleWakeup` as a hedge against a missed notification. The harness always notifies on completion; a fallback wakeup gains nothing and, if its delay exceeds the 5-minute prompt-cache TTL, forces a full-context reprocess of the growing conversation on every fire.
 
@@ -465,10 +459,10 @@ Every character the user sees in the terminal is read by someone who has not mem
 
 **Pre-print scan (mandatory gate, not a suggestion).** Before any chat-stream text leaves you -- the Step 4b summary and the verdict line included, they are not exempt for coming after the last tool call -- scan the draft for the categories below. On a match, rewrite and re-scan; text that has not passed the scan must not be printed. If you need a concept on this list and cannot find a plain-English version, omit the detail rather than leaking the jargon -- a correct but shorter status line beats a complete but cryptic one.
 
-- **Rule codes** -- `RA`/`LA`/`R`/`L` followed by a digit, "rule N", "lesson N". Say what the rule requires: "the exact wording every review agent must carry".
-- **Hash material** -- any unbroken run of 8 or more hexadecimal characters, full SHAs and `5fc168ad...` truncations alike. Omit it; hashes are never user-facing.
-- **Bare commit SHAs** -- `[0-9a-f]{7,}` with no plain-language label. Name the commit by what it did: "the commit that added the status-message section".
-- **Internal invariant names** -- "canonical text", "byte-identical", "drift check", "exemption variant", "subsumption rule", "diff manifest", "discipline section", "stability test". Say what the thing does: "the classified list of changed files", "the 'would I still flag this cold tomorrow' check".
+- **Rule codes** -- the short code of a project rule, such as `R4`, "rule N", "lesson N". Say what the rule requires. Finding IDs in the report are not rule codes.
+- **Hash material** -- any unbroken run of 8 or more hexadecimal characters, full SHAs and truncated ones alike. Omit it; hashes are never user-facing.
+- **Bare commit SHAs** -- `[0-9a-f]{7,}` with no plain-language label. Name the commit by what it did: "the commit that added rate limiting".
+- **Internal invariant names** -- "subsumption rule", "diff manifest", "discipline section", "stability test". Say what the thing does: "the classified list of changed files", "the 'would I still flag this cold tomorrow' check".
 - **Section references into the rule files** -- "Step 2 item 9", "sub-item 4a", "hard rule N". Name the check, not its address.
 
 **What stays technical:** file paths, agent names (`waste-detector`, `project-context-analyst`), line and file counts, severities (Critical/High/Medium/Low), commit counts in a delta. Users expect these. The ban covers only terms that need the Quiver rule files to parse, and the saved report file on disk is the one place they are allowed.
