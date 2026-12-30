@@ -53,6 +53,8 @@ marketing/
 .claude/work/
 
 # Claude Code Plugin files
+# No leading slash, so this matches docs/ at any depth: a test placed in tests/docs/
+# would be untracked, run locally and never in CI.
 docs/
 
 # Reports

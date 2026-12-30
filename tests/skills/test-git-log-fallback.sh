@@ -22,7 +22,8 @@
 #
 # The last section compares every skill's copy of the `<default branch>` definition and of
 # the `origin/HEAD` block it reads: a copy that drifts raises no error, and the review then
-# compares with a different branch than the one /work protected.
+# compares with a different branch than the one /work protected. /create-pr carries the same
+# block without the placeholder, so that section does not cover it.
 #
 # Finding no git log block is a failure, not a pass. A reworded block form would
 # otherwise leave this test asserting nothing.

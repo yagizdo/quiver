@@ -12,6 +12,11 @@
 # Parsing is grep and sed, not jq -- jq is not a Quiver dependency, and a test that
 # needs a tool the user must install first has the problem it exists to catch.
 #
+# Not checked here: "claude plugin validate ./ --strict" in plugin-manifest mode (chosen
+# when .claude-plugin/marketplace.json is absent) fails on a warning that CLAUDE.md at
+# the plugin root is not loaded as project context. Marketplace-manifest mode, which is
+# how the plugin ships, passes.
+#
 # Run directly: bash tests/manifests/test-manifest-parity.sh
 
 set -u

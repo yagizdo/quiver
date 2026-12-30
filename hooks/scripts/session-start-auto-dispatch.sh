@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# hooks.json matches startup|resume|clear|compact, not startup alone: a session that begins with
+# /clear, /resume or a compaction would otherwise carry no routing block, and natural-language
+# triggers stop reaching Quiver skills for the rest of that session.
 set -euo pipefail
 
 PLUGIN_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

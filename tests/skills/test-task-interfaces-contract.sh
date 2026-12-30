@@ -11,6 +11,10 @@
 # invents its own signature in its own worktree, and the mismatch surfaces at merge instead of
 # at dispatch. This test is the only thing that catches that.
 #
+# "## Interfaces" itself is written by the orchestrator into task briefs and read by nothing
+# else, so it has no second copy to drift from; it is pinned only so a rename does not
+# silently change what briefs look like.
+#
 # It also pins the Plan Guard check that fills the field in and the degrade-cleanly clause that
 # keeps the absent-block path silent. Check 8 is the only step that adds a missing declaration,
 # and its two check-count strings drift apart on any half-finished renumber; the orchestrator's

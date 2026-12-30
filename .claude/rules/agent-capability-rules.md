@@ -1,3 +1,11 @@
+---
+paths:
+  - "agents/**/*.md"
+  - "tests/agents/**"
+  - ".claude-plugin/plugin.json"
+  - ".cursor-plugin/plugin.json"
+---
+
 # Agent Capability Rules
 
 Hard rules and learned lessons for the capability contract carried by every file under `agents/`: which tools an agent is denied, how much reasoning budget it gets, and how the two stay in sync with `tests/agents/test-capability-profile-contract.sh`.

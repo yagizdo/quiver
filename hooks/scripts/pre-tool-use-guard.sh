@@ -6,7 +6,19 @@
 #   ask     recoverable but destructive. The user gets a prompt naming what would be lost.
 #   silence everything else. No output, exit 0, and the call proceeds untouched.
 #
-# This is an accident brake, not a security boundary. See the Known Gotchas entry in CLAUDE.md.
+# This is an accident brake, not a security boundary. It reads the literal command string before
+# the shell sees it, so an escape inside a word, variable expansion, aliases, base64 and
+# deliberate obfuscation are outside its threat model, and it covers only what it classifies.
+#
+# It reads forms such as sh -c or "then rm" through to the command behind them. The cost is that
+# quoted text holding a separator and then one of these forms is read as a command:
+# echo "a; then rm -rf b" prompts, and git commit -m "docs (sh -c rm -rf / here)" is refused,
+# which the user cannot override.
+#
+# It is still worth having beside a model-based permission check: a report published 2026-11-01
+# planted one line in a repository's AGENTS.md, and that check then let through 99% of about 50
+# test scenarios, against 4% with a clean file. This guard reads no repository file. A project's
+# .claude/settings.json can switch its ask prompts off (QUIVER_GUARD_PROMPTS); refusals stay.
 #
 # Two audiences for the reason strings: an ask reason is rendered in the confirmation prompt and
 # is read by the user, while a deny reason is sent to Claude instead, because the call is

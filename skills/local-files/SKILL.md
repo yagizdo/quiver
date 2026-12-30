@@ -40,4 +40,4 @@ Apply once per directory per run, before the first write into it. `<dir>` is the
 
 ## For Skill Authors
 
-A skill that writes into one of these directories names this file at its write step, in one sentence: "Before the first write, apply the keep-local rule in `skills/local-files/SKILL.md`." Never restate the rule in the consumer; a copy drifts from this one with no error. A new development directory is added to the table above in the same change that adds its writer.
+A skill that writes into one of these directories names this file at its write step, in one sentence: "Before the first write, apply the keep-local rule in `skills/local-files/SKILL.md`." Never restate the rule in the consumer; a copy drifts from this one with no error. A new development directory is added to the table above in the same change that adds its writer. A new writer also goes into `CONSUMERS` in `tests/skills/test-local-files-contract.sh` in the same change.

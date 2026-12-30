@@ -9,6 +9,10 @@
 #
 #   bash tests/eval/run-review-golden.sh [--keep]
 #
+# Run it before a release and after any change to the review agents, the dispatch
+# gates, or the model /quiver:review runs on. The budget below fits fast mode (two
+# runs cost USD 3.66 and 4.34 on 2026-09-13); a --deep probe needs a higher one.
+#
 # PORTING TO `claude plugin eval`
 # ------------------------------
 # `plugin eval` is early access and disabled for this account as of

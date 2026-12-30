@@ -122,6 +122,8 @@ class ReviewResolutionTest(unittest.TestCase):
             # The end point is the merged branch tip, not HEAD: main's later edit is not counted.
             self.assertRegex(out, r"M1\s+Medium\s+a\.py:15\s+untouched")
             self.assertRegex(out, r"L1\s+Low\s+b\.py:3\s+file gone")
+            # git diff --name-status limited to the old path loses rename detection and reports
+            # the file deleted, so the script reads statuses for the whole diff first.
             self.assertRegex(out, r"L2\s+Low\s+c\.py:4\s+changed \(renamed to c2\.py\)")
             self.assertRegex(out, r"L3\s+Low\s+d\.py:2\s+untouched")
             self.assertRegex(out, r"note\s+Low\s+a\.py:6\s+changed")
