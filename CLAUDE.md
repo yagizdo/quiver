@@ -10,7 +10,7 @@ Dependencies: `bash`, `claude` CLI.
 ## Architecture
 
 - **Manifests** -- `.claude-plugin/` (`plugin.json`, `marketplace.json`) is canonical; `.cursor-plugin/`, `.codex-plugin/`, and `.opencode/` are overlays.
-- **`skills/`** -- 24 skill directories, each with `SKILL.md` and `TEST-PLAN.md`. A `SKILL.md` is a self-contained prompt; the reference files that `work` and `review` keep beside theirs are read at the step that needs them. Its `name` field doubles as the slash invocation.
+- **`skills/`** -- 25 skill directories, each with `SKILL.md` and `TEST-PLAN.md`. A `SKILL.md` is a self-contained prompt; the reference files that `work` and `review` keep beside theirs are read at the step that needs them. Its `name` field doubles as the slash invocation.
 - **Reference skills** -- `verification`, `tdd`, `code-navigation`, and `local-files` are read by other skills, never invoked. `visual-companion` holds the only non-prompt code (`server.py`).
 - **Skills that call skills** -- `/quiver:ship` runs phase after phase through `/work` and `quiver:review` and opens no pull request. `/quiver:flow` carries one piece of work across sessions through `/work`, `quiver:review`, `/commit`, and `/create-pr`, and reads parts of `/plan` and ship by path.
 - **`agents/`** -- 21 agent definitions in `review/`, `research/`, `debug/`, and `workflow/`: persona prompts spawned as subagents.
