@@ -10,8 +10,8 @@ Dependencies: `bash`, `claude` CLI.
 ## Architecture
 
 - **Manifests** -- `.claude-plugin/` (`plugin.json`, `marketplace.json`) is canonical; `.cursor-plugin/`, `.codex-plugin/`, and `.opencode/` are overlays.
-- **`skills/`** -- 25 skill directories, each with `SKILL.md` and `TEST-PLAN.md`. A `SKILL.md` is a self-contained prompt; the reference files that `work` and `review` keep beside theirs are read at the step that needs them. Its `name` field doubles as the slash invocation.
-- **Reference skills** -- `verification`, `tdd`, `code-navigation`, and `local-files` are read by other skills, never invoked. The non-prompt code in `skills/` is `server.py` in `visual-companion` and `check_asset.py` in `3d-asset`.
+- **`skills/`** -- 26 skill directories, each with `SKILL.md` and `TEST-PLAN.md`. A `SKILL.md` is a self-contained prompt; the reference files that `work` and `review` keep beside theirs are read at the step that needs them. Its `name` field doubles as the slash invocation.
+- **Reference skills** -- `verification`, `tdd`, `code-navigation`, `local-files`, and `shared-steps` are read by other skills, never invoked. The non-prompt code in `skills/` is `server.py` in `visual-companion` and `check_asset.py` in `3d-asset`.
 - **Skills that call skills** -- `/quiver:ship` runs phase after phase through `/work` and `quiver:review` and opens no pull request. `/quiver:flow` carries one piece of work across sessions through `/work`, `quiver:review`, `/commit`, and `/create-pr`, and reads parts of `/plan` and ship by path.
 - **`agents/`** -- 16 agent definitions in `review/`, `research/`, `debug/`, and `workflow/`: persona prompts spawned as subagents.
 - **`hooks/`** -- `hooks.json` registers four hooks, implemented in `scripts/`: PreToolUse (destructive command guard), PreCompact and PostCompact (handover), SessionStart (skill routing block).
@@ -45,7 +45,7 @@ If a feature only works inside a pipeline (requires prior skill X to have run), 
 
 - The hard rules in `.claude/rules/skill-rules.md` apply, shell blocks included.
 - `skills/<name>/TEST-PLAN.md` is the merge gate. It holds five parts (Trigger / Setup / Expected behavior / Verification checklist / Known gotchas) under `# Test Plan -- /<name>`.
-- The five skills that are not slash-invoked (`code-navigation`, `tdd`, `verification`, `visual-companion`, `local-files`) drop the slash in that heading and are left out of user-facing docs.
+- The six skills that are not slash-invoked (`code-navigation`, `tdd`, `verification`, `visual-companion`, `local-files`, `shared-steps`) drop the slash in that heading and are left out of user-facing docs.
 
 ### Adding an Agent
 
