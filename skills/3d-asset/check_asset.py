@@ -207,9 +207,19 @@ def field_problems(brief: dict) -> list[dict]:
     return problems
 
 
+def quoted(source: str, text: str) -> bool:
+    """Whether the quote is whole words of the text, whatever the spacing and punctuation."""
+    quote, said = "".join(words(source)), words(text)
+    joined = "".join(said)
+    if len(text.split()) == 1:  # written without spaces, so there are no word ends to hold to
+        return bool(quote) and quote in joined
+    ends = set(itertools.accumulate(map(len, said), initial=0))
+    return bool(quote) and any(joined.startswith(quote, at) and at + len(quote) in ends for at in ends)
+
+
 def quote_problems(brief: dict) -> list[dict]:
     said = [brief.get("request")] + [a.get("answer") for a in entries(brief, "answers")]
-    said = ["".join(words(t)) for t in said if is_text(t)]
+    said = [t for t in said if is_text(t)]
     ids = [i.get("id") for i in entries(brief, "items")]
     problems = []
     for item in entries(brief, "items"):
@@ -217,8 +227,7 @@ def quote_problems(brief: dict) -> list[dict]:
         if not is_text(source):
             continue  # already a field problem
         if item.get("kind") == "said":
-            quote = "".join(words(source))
-            if not quote or not any(quote in text for text in said):
+            if not any(quoted(source, text) for text in said):
                 problems.append(result(
                     "quotes", "problem", f'Item {name} says the user asked for "{source}", but those '
                     "words are not in the request or in an answer.", value=str(name)))
@@ -529,7 +538,8 @@ def check_contact(model: dict) -> tuple[int, list[dict]]:
             normal = tree.ray_cast((low + high) / 2, Vector((0, 0, 1)))[1]
             if normal is not None and normal.z > 0:
                 sunk = True
-                continue
+                if on != "ground":  # far below the ground is a gap, not contact
+                    continue
             mine = BVHTree.FromPolygons(data["verts"], [data["tris"][t] for t in unit], all_triangles=True)
             if not mine.overlap(tree):
                 gaps.append(min(min(tree.find_nearest(p)[3] for p in points),
@@ -907,10 +917,31 @@ def set_up_render(scene) -> None:
     settings.image_settings.color_depth = "8"
 
 
+def world_lights(world) -> bool:
+    """Whether the world gives light of its own: black and Blender's dim default grey do not."""
+    if world is None:
+        return False
+    colour, strength = world.color, 1
+    if world.node_tree and getattr(world, "use_nodes", True):  # Blender 4 can have the nodes off
+        output = world.node_tree.get_output_node("ALL")
+        if not (output and output.inputs["Surface"].is_linked):
+            return False
+        shader = output.inputs["Surface"].links[0].from_node
+        if shader.type != "BACKGROUND":
+            return True
+        colour, strength = shader.inputs["Color"], shader.inputs["Strength"]
+        if colour.is_linked or strength.is_linked:
+            return True
+        colour, strength = colour.default_value, strength.default_value
+    dim_grey = strength == 1 and all(abs(c - 0.05) < 0.002 for c in colour[:3])  # Blender's two defaults
+    return strength > 0 and max(colour[:3]) > 0 and not dim_grey
+
+
 def add_light(scene) -> list[dict]:
     """A sun and a grey world when the scene has no light, and the line that says so."""
     instances = bpy.context.evaluated_depsgraph_get().object_instances
-    if any(i.object.type == "LIGHT" and not i.object.original.hide_render for i in instances):
+    if (any(i.object.type == "LIGHT" and not i.object.original.hide_render for i in instances)
+            or world_lights(scene.world)):
         return []
     sun = bpy.data.objects.new("Added sun", bpy.data.lights.new("Added sun", "SUN"))
     sun.data.energy = SUN_ENERGY

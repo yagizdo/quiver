@@ -634,6 +634,52 @@ def text_counted_once(work: Path) -> None:
     assert facts["objects"]["Label"]["instances"] == 1 and facts["totals"]["objects"] == 2, facts
 
 
+def under_the_ground() -> None:
+    """A Ground plane, one cube far below it and one more than half under it."""
+    camera()
+    preview = bpy.data.collections.new("Preview")
+    bpy.context.scene.collection.children.link(preview)
+    mesh_object("Ground", [(-5, -5, 0), (5, -5, 0), (5, 5, 0), (-5, 5, 0)], [(0, 1, 2, 3)], collection=preview)
+    box("Under", (0.2, 0.2, 0.2), (0, 0, -2.5))
+    box("Half", (0.4, 0.4, 0.4), (0.8, 0, -0.1))
+
+
+UNDER = asset(part("Under", on="ground", visible=False), part("Half", on="ground", visible=False))
+
+
+def ground_contact(work: Path) -> None:
+    lines_of("contact", "problem", ["Under"])(work)
+    lines_of("contact", "warning", ["Half"])(work)
+
+
+def world_as_light() -> None:
+    """Without a lamp, a scene is unlit only when its world is black or Blender's dim grey."""
+    script = load_script()
+    scene = bpy.context.scene
+
+    def added(colour=None, strength=1.0, textured=False) -> list[dict]:
+        scene.world = world = bpy.data.worlds.new("Own")
+        background = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
+        if colour:
+            background.inputs["Color"].default_value = (*colour, 1)
+        background.inputs["Strength"].default_value = strength
+        if textured:
+            sky = world.node_tree.nodes.new("ShaderNodeTexSky")
+            world.node_tree.links.new(sky.outputs[0], background.inputs["Color"])
+        lines = script.add_light(scene)
+        assert (scene.world == world) != bool(lines), (colour, strength, textured, lines)
+        sun = bpy.data.objects.get("Added sun")
+        if sun:
+            bpy.data.objects.remove(sun)
+            bpy.context.view_layer.update()
+        return lines
+
+    for lit in ({"colour": (1, 0, 0)}, {"strength": 3}, {"textured": True}):
+        assert not added(**lit), lit
+    for unlit in ({}, {"colour": (0, 0, 0)}, {"colour": (1, 0, 0), "strength": 0}):
+        assert [line["check"] for line in added(**unlit)] == ["light"], unlit
+
+
 def checked(build: Callable[[], None], brief: dict, expect: dict[str, str],
             after: Callable[[Path], None] | None = None) -> tuple:
     return build, brief, [Step(["check"], expect=expect, after=after)]
@@ -1106,6 +1152,8 @@ CHECK_CASES = [
                               {"hidden": "problem"}, lines_of("hidden", "problem", ["Cube"]))),
     ("check-leg-floating", *checked(lambda: table(lift=0.05), TABLE, {"contact": "problem"},
                                     lines_of("contact", "problem", ["Leg"]))),
+    ("check-under-ground", *checked(under_the_ground, UNDER, {"contact": "problem"}, ground_contact)),
+    ("check-world-light", world_as_light, None, []),
     ("check-face-flipped", *checked(cube([BOX_FACES[0][::-1], *BOX_FACES[1:]]), CUBE, {"faces": "problem"})),
     ("check-inside-out", *checked(cube([f[::-1] for f in BOX_FACES]), CUBE, {"faces": "problem"})),
     ("check-mirrored", *checked(mirrored, CUBE, {"scale": "problem"})),
@@ -1152,6 +1200,14 @@ CASES = [
      chest(lambda b: b["items"][1].update(source="it should close")),
      # The wrong quote covers nothing, so "open" is listed too.
      [Step(["brief"], exit=3, expect={"quotes": "problem", "coverage": "warning"})]),
+    ("brief-quote-inside-a-word", None,
+     {**asset(), "request": "a covered wagon", "items": [{**asset()["items"][0], "source": "red"}]},
+     [Step(["brief"], exit=3, expect={"quotes": "problem", "coverage": "warning"})]),
+    # Japanese, written without spaces between words, so a quote is a part of the text.
+    ("brief-quote-without-spaces", None,
+     {**asset(), "request": "".join(map(chr, (0x5b9d, 0x7bb1, 0x304c, 0x307b, 0x3057, 0x3044))),
+      "items": [{**asset()["items"][0], "source": chr(0x5b9d) + chr(0x7bb1)}]},
+     [Step(["brief"], expect={"coverage": "warning"})]),
     ("brief-assumed-from-nothing", None,
      chest(lambda b: b["items"][3].update(source="R9")), refused("quotes")),
     ("brief-item-without-pass", None,
