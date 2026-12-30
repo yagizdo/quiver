@@ -8,7 +8,8 @@
 #   skills/work/SKILL.md      -- 5b says what changes when flow started the
 #                                run, and the argument hint names --no-commit.
 #   skills/flow/SKILL.md      -- the handoff fields, the flags it passes, and the steps
-#                                and /quiver:ship stages it reads by name.
+#                                it reads by name.
+#   skills/shared-steps/SKILL.md -- the steps flow and /quiver:ship both read.
 #
 # The Skill tool does not return, so the continuation line is the only thing that carries
 # the turn back into flow. When one of these is lost nothing raises an error: the turn ends
@@ -28,6 +29,7 @@ COMMIT="$REPO_ROOT/skills/commit/SKILL.md"
 CREATE_PR="$REPO_ROOT/skills/create-pr/SKILL.md"
 FLOW="$REPO_ROOT/skills/flow/SKILL.md"
 SHIP="$REPO_ROOT/skills/ship/SKILL.md"
+SHARED="$REPO_ROOT/skills/shared-steps/SKILL.md"
 
 pass() { echo "  PASS: $1"; }
 fail() { echo "  FAIL: $1"; EXIT=1; }
@@ -122,14 +124,25 @@ else
     printf '%s\n' "$OUT" | grep 'FAIL:'
   fi
 fi
-# flow names these as "Stage: <name>", a form the pointer test does not read.
-for h in '## Stage: split' '## Stage: research' '## Stage: fix'; do
-  if grep -qxF -- "$h" "$SHIP"; then
-    pass "ship still has the heading '$h'"
-  else
-    fail "ship has no heading '$h', which flow reads by name"
-  fi
+
+# A caller that stops naming a shared step grows its own copy of it, and the two then drift
+# with no error. The pointer test above and its run for ship check that each named step exists.
+echo ""
+echo "=== 3. ship and flow both read the shared steps ==="
+
+for n in 1 2 3 4; do
+  assert_in "$SHIP" "\`skills/shared-steps/SKILL.md\` Step $n" "ship names shared step $n"
+  assert_in "$FLOW" "\`skills/shared-steps/SKILL.md\` Step $n" "flow names shared step $n"
 done
+# Claude Code fills these in only when it loads a skill body. The callers open this file with
+# Read, so a variable here would reach the model as literal text.
+if [ ! -f "$SHARED" ]; then
+  fail "skills/shared-steps/SKILL.md not found"
+elif grep -qF -- '${CLAUDE_' "$SHARED"; then
+  fail "skills/shared-steps/SKILL.md holds a \${CLAUDE_...} variable, which nothing fills in there"
+else
+  pass "skills/shared-steps/SKILL.md holds no \${CLAUDE_...} variable"
+fi
 
 echo ""
 echo "================================"

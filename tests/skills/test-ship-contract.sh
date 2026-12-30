@@ -12,6 +12,8 @@
 #                             directory, and its `# State Files` section carries every
 #                             roadmap, decision, and phase-file heading and field. The next
 #                             /ship, often in a fresh session, resumes from those files only.
+#   skills/shared-steps/SKILL.md -- measures the context in use for the split and writes the
+#                             fix plan /work detects by `review_source`.
 #   skills/local-files/SKILL.md -- lists .claude/ship/ as written by /ship, so the keep-local
 #                             rule ship applies before its first write covers the directory.
 #
@@ -29,6 +31,7 @@ EXIT=0
 WORK="$REPO_ROOT/skills/work/SKILL.md"
 SHIP="$REPO_ROOT/skills/ship/SKILL.md"
 LOCAL="$REPO_ROOT/skills/local-files/SKILL.md"
+SHARED="$REPO_ROOT/skills/shared-steps/SKILL.md"
 
 pass() { echo "  PASS: $1"; }
 fail() { echo "  FAIL: $1"; EXIT=1; }
@@ -134,9 +137,10 @@ fi
 echo ""
 echo "=== 5. The split measurement and the build handoff ==="
 
-for s in '${CLAUDE_SESSION_ID}' 'cache_read_input_tokens' '/work <plan path> --auto' 'Phase 5d'; do
+for s in '${CLAUDE_SESSION_ID}' '/work <plan path> --auto' 'Phase 5d'; do
   assert_in "$SHIP" "$s" "ship names $s"
 done
+assert_in "$SHARED" 'cache_read_input_tokens' "the shared measurement step names cache_read_input_tokens"
 assert_in "$WORK" '#### 5d -- ' "work skill still has a 5d heading for ship's continuation key"
 
 # One /ship carries the project from the approved split through every phase it can finish:
@@ -173,6 +177,7 @@ for s in 'quiver:review' '--output .claude/reports' 'Verification: confirmed' 'r
 done
 assert_not_in "$SHIP" '--terminal' "ship never passes --terminal to the review"
 assert_not_in "$SHIP" '.claude/reports/ship-' "ship writes no separate ship report; the phase file holds it"
+assert_in "$SHARED" '`review_source: ' "the shared fix-plan step writes review_source"
 assert_in "$WORK" '`review_source`' "work 1c still detects a review-fix plan by review_source"
 
 # The review after the fix round is a re-review of the changes since the first report, so a

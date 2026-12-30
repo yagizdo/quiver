@@ -88,7 +88,7 @@
 - [ ] No Unicode characters or emoji in `SKILL.md` or this file (R8).
 - [ ] No inline `!` shell blocks beyond the six git blocks (R3); `bash tests/skills/test-shell-block-syntax.sh` passes.
 - [ ] `when-to-use:` is a single-line double-quoted string (R10).
-- [ ] `SKILL.md` names `skills/plan/SKILL.md`, `skills/brainstorm/SKILL.md`, `skills/verification/SKILL.md`, `skills/tdd/SKILL.md`, and `skills/local-files/SKILL.md` and restates none of them; `bash tests/skills/test-ship-plan-pointers.sh` and `bash tests/skills/test-ship-contract.sh` pass.
+- [ ] `SKILL.md` names `skills/plan/SKILL.md`, `skills/brainstorm/SKILL.md`, `skills/verification/SKILL.md`, `skills/tdd/SKILL.md`, `skills/local-files/SKILL.md`, and `skills/shared-steps/SKILL.md` and restates none of them; `bash tests/skills/test-ship-plan-pointers.sh` and `bash tests/skills/test-ship-contract.sh` pass.
 
 **Known gotchas:**
 - A fix stage that finds no confirmed finding on a branch with a real defect points at the review's finding check (`/quiver:review` Step 3.3), not at ship. Ship fixes only findings carrying `Verification: confirmed`, so a check that never confirms makes ship fix nothing. Run `bash tests/eval/run-review-golden.sh --keep` first and read the `Verification:` lines in the report it names, and its `refuted by verification` notes, before debugging ship.

@@ -98,7 +98,7 @@ On "Switch", run `git switch <branch>`; when git refuses, print its message and 
 
 1. Recorded `build`, and the file in `plan:` has frontmatter `status: completed` (`/work` Phase 5c sets it): the build is done. When `branch:` is still `none`, record the current branch and print `> I have no record of the branch phase <id> was built on, so I am checking it on <branch>.`; then resume at `verify`.
 2. Recorded `fix`, `fix_rounds: 0`, and the file in `fix_plan:` has frontmatter `status: completed`: the fix round is done. Set `fix_rounds: 1` and resume at `verify`.
-3. Recorded `review`, and a `review-*.md` in `.claude/reports/` whose `## Review Context` carries `- **Branch**:` equal to the current branch and `- **HEAD at review**:` equal to `git rev-parse --short HEAD`: the review is done. Record that path in `review_report:` and resume at `fix`.
+3. Recorded `review`, and `skills/shared-steps/SKILL.md` Step 3 finds a finished review: the review is done. Record its path in `review_report:` and resume at `fix`.
 
 Print one line when resuming: `> Picking up phase <id> (<name>) where the last run stopped.` Do not name the stage.
 
@@ -285,21 +285,11 @@ Record each answer under `## Questions and Answers`.
 
 ## Stage: research
 
-**What to look up.** List every fact this phase's spec or plan depends on that the answers, the decisions, and the seed do not state: a library or tool choice left open, a default or limit an output depends on, what a platform command returns, version compatibility. Write each as `<question> -- settled by: <what answer would settle it>`. With no such fact, print `> Nothing to look up -- every technical choice is already set.`, dispatch nothing, and go to the next stage.
+Follow `skills/shared-steps/SKILL.md` Step 1 for this phase; read that section first. Its follow-up batch is the next stage. When it finds nothing to look up, dispatch nothing here either and go to the next stage. Three things are ship's own:
 
-**Dispatch, in one response.** Read `agents/research/stack-researcher.md` and dispatch `quiver:stack-researcher` with the input block its `## Input` section defines: the objective from this phase's goal; the stack and versions from the project decisions; the environment from the platform and deployment decision, including whether the target device, service or runtime is attached to this machine; the project root and whether it holds source; the constraints from the phase scope and the project decisions; the numbered questions; and a `search_language:` line only when the user named a search language. With more than six questions, split them into at most three non-overlapping groups and dispatch one agent per group. Dispatch `quiver:code-navigator` alongside it only when the project root holds a file other than `.git/`, `.claude/` and Markdown files -- on an empty root it returns nothing. Use the code-navigator block in `skills/plan/SKILL.md` Step 3, with this phase's goal as its task, and `lsp_available` resolved as `skills/plan/SKILL.md` Step 2.5 describes. Wait for the completion notifications; never schedule a wakeup as a fallback.
-
-**Use the answers.** Each question comes back under a `### Q<n> -- <status>` heading, as the agent's `## Output Format` defines. Route on the status:
-
-- `answered` -- the question is not asked. The fact goes under `## Decisions` with its evidence line and into the spec and plan.
-- `narrowed` -- ask it in the follow-up batch, with the recommended option first and the fact that decides between the options in each option's description.
-- `open` -- ask it in the follow-up batch the way the phase questions ask any choice the user has not made.
-- `needs-measurement` -- put "measure <what> on the target first" at the start of the plan task that depends on it.
-- `premise-false` -- say what was wrong in the follow-up batch.
-
-A limit a task could violate becomes a constraint candidate. Ask all of them in the follow-up batch as one multi-select question, each option's description naming the source the limit came from; the ones the user selects join the phase's decisions. code-navigator's report supplies the file paths and current patterns for the plan's tasks.
-
-Print one status line: `> Looked up <N> questions -- <a> answered from sources, <b> need your pick, <c> still open, <d> need a measurement on the target, <e> rested on a wrong assumption.` Leave out any part whose count is zero.
+- **In the same response as the research agents,** dispatch `quiver:code-navigator`, only when the project root holds a file other than `.git/`, `.claude/` and Markdown files -- on an empty root it returns nothing. Use the code-navigator block in `skills/plan/SKILL.md` Step 3, with this phase's goal as its task, and `lsp_available` resolved as `skills/plan/SKILL.md` Step 2.5 describes. Its report supplies the file paths and current patterns for the plan's tasks.
+- **An `answered` fact** also goes under `## Decisions` with its evidence line.
+- **A limit a task could violate** becomes a constraint candidate. Ask all of them in the follow-up batch as one multi-select question, each option's description naming the source the limit came from; the ones the user selects join the phase's decisions.
 
 ## Stage: questions-2
 
@@ -336,8 +326,8 @@ Record the path in `plan:` and print `> Wrote <N> tasks to <plan path>.`
 
 Decide whether the build runs in this session or in a fresh one. This is the only point where a phase moves to a fresh session: the phase file already holds everything the build needs, and a fresh session carries no research or question turns into it.
 
-1. **Measure the context in use.** With the Bash tool, find this session's transcript: `find ~/.claude/projects -maxdepth 2 -name "${CLAUDE_SESSION_ID}.jsonl"`. Print its last usage entry: `grep '"usage"' <transcript path> | tail -1`. From that line's `usage` object, add `input_tokens`, `cache_creation_input_tokens`, and `cache_read_input_tokens` yourself: the sum is the context in use. The window is 1M tokens for Opus 4.7 and later, Sonnet 5 and later, Haiku 5.5, and Fable, and 200K for any other model. The transcript format is undocumented and written asynchronously: when the file is not found or the line carries no `usage` object, the context in use is unknown.
-   <!-- ponytail: the window sizes are the 2026-10-16 defaults and the 30% and 8-task thresholds are unmeasured guesses; revisit both after five recorded phases, or when a model family changes its default window. -->
+1. **Measure the context in use** by `skills/shared-steps/SKILL.md` Step 2, with the session id `${CLAUDE_SESSION_ID}`.
+   <!-- shortcut: the 30% and 8-task thresholds below are unmeasured guesses; revisit after five recorded phases. -->
 2. **Count the plan's tasks** (`### Task` headings in the file in `plan:`).
 3. **Recommend a fresh session** when the context in use is at least 30% of the window, or the plan has at least 8 tasks. When the context in use is unknown, decide on the task count alone and print `> Could not read how much of this session is in use; deciding on the task count alone.`
 4. **Ask only when recommending.** One `AskUserQuestion`:
@@ -433,7 +423,7 @@ Options, in this order for a Critical finding; for a behavior change, put "Leave
 
 Record each answer under `## Decisions` with `(user, <date>)`. On any "Stop this phase here": set `status: blocked` in the phase file and the roadmap row with the finding as the reason, write the final report as the done stage describes, and terminate.
 
-**Write the fix plan** at `.claude/plans/<date>-<project>-<phase-id>-fix-plan.md` (the first free `-2`, `-3` name when taken), in the format `skills/plan/SKILL.md` Step 5 defines with its review-fix frontmatter: `review_source: <review_report path>` and `review_iteration: 1`, plus `status: active` and the `test_command`, `build_command`, and `run_command` of the phase plan. It holds only the confirmed findings to fix -- not the ones the user chose to leave -- one task per finding, each task naming the finding's report ID and title so `/work` matches it to the finding, and one acceptance criterion per finding as that step requires. Read it back (L3) and record the path in `fix_plan:`.
+**Write the fix plan** by `skills/shared-steps/SKILL.md` Step 4 at `.claude/plans/<date>-<project>-<phase-id>-fix-plan.md`, without the findings the user chose to leave, and record the path in `fix_plan:`.
 
 **Hand off.** Print `> Fixing <N> confirmed problems.` Invoke the `work` skill through the Skill tool with `<fix plan path> --auto` as its arguments. `/work` detects the review-fix plan by its `review_source` frontmatter and checks each finding against the report before it finishes; it keeps its own stops, and those questions are the user's. The moment `/work`'s Phase 5d summary is printed, write the `## Log` line `fix: not fixed: <the fix-plan task numbers the summary lists as accepted after three failed attempts, blocked, failed, or not run, or none>`, set `fix_rounds: 1`, write `stage: verify` and its `## Log` line, and run the verify stage once more in the same turn; it continues to the review. The done stage reads the check lines of the last verify, so the fix commits are built and tested before the phase can be `done` -- a fix task `/work` accepted after three failed attempts leaves a failing test line there.
 
