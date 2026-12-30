@@ -103,7 +103,7 @@ Also gather the file list: `git diff --name-only <default branch>...HEAD` (for P
 
 ## Step 4 -- Language Detection
 
-Language detection is handled by the senior-reviewer agent.
+Read the language or languages from the changed file extensions in Step 3's file list. The one with the most changed lines is the primary language.
 
 ---
 

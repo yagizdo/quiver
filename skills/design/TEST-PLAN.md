@@ -18,7 +18,7 @@
 8. Re-running `/quiver:design` against a node whose asset already exists does not throw, and does not delete the existing file -- the new export takes a suffixed name and the previous plan's references still resolve.
 9. A `save_screenshots` sandbox rejection prints the reported sandbox root and writes there, recording it as `screenshot_dir`.
 10. Step 5 emits an Anchor line for every node, and a Reconciliation line for every node whose anchor references excluded chrome.
-11. Step 6 resolves `codegraph_available` from a Glob on `.codegraph/*` and dispatches exactly one `quiver:code-navigator` agent, with literals in the prompt, and waits without polling.
+11. Step 6 resolves `lsp_available` and dispatches exactly one `quiver:code-navigator` agent, with literals in the prompt, and waits without polling.
 12. Step 7 auto-maps every value-matched variable and asks exactly one approval question regardless of how many rows are unmapped.
 13. Step 7's table carries a `Mode` column with one row per mode for any multi-mode variable, and alias values are resolved before matching.
 14. Step 8 asks commit strategy and the after-task check in one grouped `AskUserQuestion`, each question carrying its own header and each option a one-line description.

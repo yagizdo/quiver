@@ -60,11 +60,11 @@ site takes that shape or it does not go in.
 
 **Path given.** If `$ARGUMENTS` ends in `.md` or contains `/`, read that file.
 
-**No arguments.** Use the Glob tool on `.claude/plans/*-design-plan.md`. Treat an empty result as none found.
+**No arguments.** Use the Glob tool on `.claude/plans/*-design-plan*.md`. Treat an empty result as none found.
 
 - One match: read it and print `> Executing design plan: {filename}`.
-- Several matches, **auto mode**: take the most recent by the plan filename's `YYYY-MM-DD` prefix and print `> Executing design plan: {filename} (most recent of {N}).` Naming the count is what makes a wrong pick visible in the transcript.
-- Several matches, otherwise: use `AskUserQuestion` with one button per plan, most recent first, plus `"Other -- I'll give a path"`.
+- Several matches, **auto mode**: take the most recent by the plan filename's `YYYY-MM-DD` prefix, then the highest `-N` suffix, and print `> Executing design plan: {filename} (most recent of {N}).` Naming the count is what makes a wrong pick visible in the transcript.
+- Several matches, otherwise: use `AskUserQuestion` with one button per plan for the four most recent, newest first. The user can type the path of an older one.
 - No matches: print
   ```
   > No design plan found. Run /quiver:design first to extract a Figma design into a plan.
@@ -181,7 +181,7 @@ Buttons: `["Accept as-is -- note it and move on", "I'll describe the fix", "Try 
 - **Try 3 more attempts:** reset the counter and return to the top of 3c. This is the only way the budget grows -- it is never extended automatically.
 - **Skip this task:** undo what this task wrote, mark it skipped, continue to the next task. Undo has one mechanism per environment, and none of them is `git revert` -- under the default `commit_strategy: none` there is no commit to revert:
   - **Git available:** `git restore -- <files this task modified>` for tracked files, then delete the files this task created. Take that file list from 3a's own record of what it wrote, never from `git status` -- an earlier task's uncommitted work sits in the same tree and is not this task's to undo.
-  - **`NO_GIT`, or any file this task shares with an earlier task:** undo nothing. Leave the code in place, mark the task `skipped (changes left in place)`, and name those files in the Phase 4 summary. Hand-unpicking interleaved edits is worse than the half-built state, and there is no restore point to fall back to.
+  - **`NO_GIT`, any file this task shares with an earlier task, or any file the gather-context `git status --short` block already listed before the run:** undo nothing in those files. Leave the code in place, mark the task `skipped (changes left in place)`, and name those files in the Phase 4 summary. Hand-unpicking interleaved edits is worse than the half-built state, and there is no restore point to fall back to.
 
 ### 3d -- Gate, then Commit
 
@@ -202,20 +202,20 @@ failure output to feed it. The commit policy then applies the verdict exactly as
 for any failed gate. This is the only branch in which a `failed` verdict is written without
 the gate having run.
 
-**The gate runs at most twice per task.** Run it; on a failure, feed the failure output
-back into 3c and re-entering the fix loop under the same 3-attempt budget;
-then run it one final time. That second run is the last for this task whatever it returns.
+**The gate runs once per attempt.** Run it; on a failure, hand the failure output to 3c,
+which fixes and returns here until the 3-attempt budget is spent. A fix the user described
+gets one run as well.
 
-Record the outcome as this task's **gate verdict**, `cleared` or `failed`. A `cleared`
+Record the last outcome as this task's **gate verdict**, `cleared` or `failed`, or `not run`
+when `verify_gate` is `none`. A `cleared`
 verdict quotes the evidence line per the `## Evidence Rule` in
-`skills/verification/SKILL.md`. Everything downstream reads the verdict; the gate itself
-never runs a third time.
+`skills/verification/SKILL.md`. Everything downstream reads the verdict.
 
 3c's "Accept as-is" returns here with the verdict already `failed`. **Do not re-run the
 gate on that path** -- re-running it re-enters 3c, which returns here, which re-runs it.
-The 3-attempt budget bounds 3c's internal loop, not the 3c-to-3d cycle, so a gate failing
-for a reason this task cannot fix (a pre-existing compile error elsewhere) would otherwise
-have no exit but "Skip this task".
+The attempt budget is already spent when that button appears, so a gate failing for a
+reason this task cannot fix (a pre-existing compile error elsewhere) would otherwise have
+no exit but "Skip this task".
 
 **Commit policy.** Read `commit_strategy` from the plan frontmatter. The user chose this
 at plan time, so nothing here asks again.
@@ -232,7 +232,9 @@ is the only way to run a plan carrying `per-task` or `single` without commits, b
   task.
 - `per-task` -- skip if `NO_GIT`. Skip when this task's gate verdict is `failed`, and say
   which task and why. Otherwise stage only the files this task touched. Never `git add .`.
-  Never stage the plan or anything under `screenshot_dir`. Commit with a Conventional
+  Never stage the plan or anything under `screenshot_dir`. A file the gather-context
+  `git status --short` block already listed before the run holds the user's own edits:
+  leave it out of the commit and name it in the Phase 4 summary. Commit with a Conventional
   Commits message scoped to the task, for example
   `feat(wallet): add balance card matching design spec`. No push. No AI attribution.
 - `single` -- accumulate. Commit nothing here; after the last task, make one commit
@@ -255,6 +257,7 @@ Print a table:
 | 2 | done | cleared |
 | 3 | done | failed |
 | 4 | skipped (changes left in place) | -- |
+| 5 | done | not run |
 
 Then print exactly one line for the run, whatever the plan and the tasks contained:
 
@@ -298,14 +301,12 @@ Do not open a pull request directly -- `/create-pr` owns that.
 
 ## Anti-Patterns
 
-Follow all rules in `.claude/rules/skill-rules.md`. Additionally:
-
 - **Don't** call figma-bridge tools. This skill runs with Figma disconnected; the plan carries the data.
 - **Don't** capture, screenshot, or compare here. Nothing in this skill measures the built UI; comparing it is a `/design-fix` run the user starts.
 - **Don't** report a design-match result. The Phase 4 line is `Design match: skipped -- nothing measured the built UI`, on every run.
 - **Don't** drop that line from the summary. A step left out of the summary reads as a step that passed.
 - **Don't** loop the fix cycle without a bound. Three attempts, then ask -- or, in auto mode, accept and move on.
-- **Don't** re-run the gate after "Accept as-is". That is the 3c-to-3d cycle the attempt budget does not bound.
+- **Don't** re-run the gate after "Accept as-is". The attempts are spent by then, and a re-run would start the fix loop again.
 - **Don't** extend the retry budget on your own. Only the user's "Try 3 more attempts" resets it, and auto mode never reaches that button.
 - **Don't** call `AskUserQuestion` from any path in auto mode. The whole contract is that `/quiver:design` Step 8 was the run's last question.
 - **Don't** invoke `/quiver:review`, `/commit`, or `/create-pr` from the auto handoff. Naming them is the handoff; running them is a decision nobody consented to.

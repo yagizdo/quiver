@@ -14,7 +14,7 @@ If AGENTS.md says "don't use TDD" and a Quiver skill says "always use TDD", foll
 
 ## Check For a Skill First
 
-Before responding to a user message -- including a clarifying question -- check whether a Quiver skill covers the request, and load it with OpenCode's native `skill` tool if one does. Match on each skill's `when-to-use:` frontmatter, whether the user typed a `/skill-name` prefix or described the task in plain language. A skill that turns out to be the wrong fit costs one tool call; skipping the check costs the workflow it encodes. When several apply, process skills (`brainstorm`, `hypothesis-debugging`) come before implementation skills (`plan`, `work`).
+Before responding to a user message -- including a clarifying question -- check whether a Quiver skill covers the request, and load it with OpenCode's native `skill` tool if one does. Match on each skill's name and description, whether the user typed a `/skill-name` prefix or described the task in plain language. A skill that turns out to be the wrong fit costs one tool call; skipping the check costs the workflow it encodes. When several apply, process skills (`brainstorm`, `hypothesis-debugging`) come before implementation skills (`plan`, `work`).
 
 ## OpenCode Tool Mapping
 
@@ -23,7 +23,7 @@ Skills speak in actions ("create a todo", "dispatch a subagent", "read a file") 
 | Action in a skill | OpenCode tool |
 |-------------------|---------------|
 | Create or update todos | `todowrite` |
-| `Subagent (general-purpose):` | `task` with `subagent_type: "general"` (or `"explore"`, or a named Quiver agent) |
+| `Subagent (general-purpose):` | `task` with `subagent_type: "general"` (or `"explore"`); a Quiver agent is not registered here: give `general` the text of the agent's file, `agents/<category>/<name>.md` beside the `skills/` folder, as its prompt |
 | Invoke a skill | `skill` |
 | Read a file | `read` |
 | Create, edit, or delete a file | `apply_patch` |

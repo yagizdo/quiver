@@ -96,21 +96,19 @@ Agent identifiers use `quiver:{name}` for plugin agents, bare `{name}` for proje
 
 Before dispatching agents, detect navigation capabilities once.
 
-**CodeGraph:** Check if `.codegraph/` exists at project root. Set `codegraph_available` to `true` or `false`. No user prompt.
-
 **LSP:** Run the LSP detection flow in `skills/code-navigation/SKILL.md` (cached preference, one probe, no prompt); it yields `lsp_available`.
 
-Pass both `codegraph_available` and `lsp_available` to all agents dispatched in Step 3.
+Pass `lsp_available` to all agents dispatched in Step 3.
 
 ### Navigation tier (use in all codebase searches from Step 4 onward)
 
 After agents return, the main orchestrator verifies file paths, checks symbol locations, and reads code. Use the highest available tier:
 
-When `codegraph_available: true`: call ToolSearch with query `"select:mcp__codegraph__codegraph_search,mcp__codegraph__codegraph_context,mcp__codegraph__codegraph_callers,mcp__codegraph__codegraph_callees,mcp__codegraph__codegraph_impact,mcp__codegraph__codegraph_node"` to load schemas. Then use `codegraph_search` for symbol lookups, `codegraph_callers`/`codegraph_callees` for reference finding. Fall through to grep if codegraph returns insufficient results. For file discovery and text patterns: always use Grep/Glob regardless.
+A code-index tool the project installed comes first: use it the way its own description says.
 
-When `codegraph_available: false` and `lsp_available: true`: use LSP `goToDefinition`/`findReferences` first, grep as fallback.
+When `lsp_available: true`: use LSP `goToDefinition`/`findReferences` first, grep as fallback.
 
-When both unavailable: use Grep, Glob, and Read.
+Otherwise use Grep, Glob, and Read.
 
 ## Step 3 -- Parallel Agent Dispatch
 
@@ -126,7 +124,6 @@ Agent(
   description="Map codebase for planning: {short task summary}",
   prompt="Task: {full task description from Step 1}
 
-  codegraph_available: {true|false from Step 2.5}
   lsp_available: {true|false from Step 2.5}
 
   Search this codebase for all files related to this task. For each file found, report:
@@ -201,7 +198,7 @@ If agent discovery found project/user agents whose description matches the task 
 
 ## Step 4 -- Synthesize Research
 
-After **all** agents return, merge findings into a unified research brief. Use the navigation tier from Step 2.5 for any codebase verification -- symbol lookups via codegraph when available, grep as fallback.
+After **all** agents return, merge findings into a unified research brief. Use the navigation tier from Step 2.5 for any codebase verification.
 
 1. **Deduplicate** -- If multiple agents report the same file or pattern, keep the most detailed version.
 2. **Organize:**
@@ -494,8 +491,6 @@ Handle each response:
 ---
 
 ## Anti-Patterns
-
-Follow all rules in `.claude/rules/skill-rules.md`. Additionally:
 
 - **Don't** start writing implementation code -- this command plans only.
 - **Don't** run agents sequentially -- always dispatch independent agents in parallel (multiple Agent tool calls in one response).

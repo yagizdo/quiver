@@ -59,7 +59,7 @@ At the start of orchestration, read `.claude/work/<plan-basename>/progress.md`:
 | State | Action |
 |-------|--------|
 | No file, or a file whose first two lines are not a `# work ledger -- plan:` line followed by a `# run:` line | Fresh run. Before the first write, apply the keep-local rule in `skills/local-files/SKILL.md` for `.claude/work/` and for `.claude/worktrees/`, where Claude Code puts the agents' folders: a kept one would otherwise count as an uncommitted change and stop `/create-pr`. Create the directory if needed, overwrite the file with the identity header. Do not suffix -- a directory with no identity claims no plan. |
-| First line names this plan file, and every completion line's task number and title match the plan | Resumable. Do not re-dispatch any task carrying a `complete` line. Merge a completed task's branch unless a `Task <N>: merged` line also exists for it -- a `complete` line records that the work was done, not that it landed. A complete line reading `commits none` has no branch to merge. Resume dispatch at the first task with no matching `complete` line. Overwrite the `# run:` line with this run's start timestamp and read it back -- the workspace now belongs to this run. If it named a different run, say so in one line before continuing. |
+| First line names this plan file, and every completion line's task number and title match the plan | Resumable. Do not re-dispatch any task carrying a `complete` line. Merge a completed task's branch unless a `Task <N>: merged` line also exists for it -- a `complete` line records that the work was done, not that it landed. A complete line reading `commits none` has no branch to merge. Before skipping a task that has a `merged` line, run `git merge-base --is-ancestor <head7> HEAD`: when it fails, that task's commits are on another branch and the tasks after it would be built without them, so print `> Task <N> was merged on <branch from git branch --contains <head7>>, not on this branch. Switch to it and run /work again.` and stop, in auto mode too. Resume dispatch at the first task with no matching `complete` line. Overwrite the `# run:` line with this run's start timestamp and read it back -- the workspace now belongs to this run. If it named a different run, say so in one line before continuing. |
 | First line names a different plan file | Leave that directory untouched. Retry at `.claude/work/<plan-basename>-2/`, then `-3`, and so on, until a directory is found that either does not exist or whose identity line names this plan file. Use that one for the whole run. Print one line naming the directory actually used and why. |
 | First line matches this plan file, but a completion line's task title does not match the plan's task at that number, or names a task number the plan does not have | The plan changed mid-run. Warn the user, treat the ledger as stale, and start fresh in the same directory. |
 
@@ -109,7 +109,7 @@ Compare each pair of tasks' file lists to detect implicit dependencies. If two t
 
 **Algorithm:**
 
-1. Extract file paths from each task's `Files:` section — include all lines under `Create:`, `Modify:`, and `Test:`.
+1. Extract file paths from each task's `Files:` section — include every path it lists: `Create:`, `Modify:`, `Test:`, `Delete:`, and both sides of a `Move:`.
 2. For each pair `(i, j)` where `i < j`:
    - Compute the intersection: `intersection(files[i], files[j])`
    - If the intersection is non-empty AND task `j` does not already depend on task `i` (directly or transitively), add `i` to task `j`'s `blockedBy`.
@@ -339,7 +339,8 @@ After the final group's branches have merged successfully -- once per run, not o
 3. If tests fail, report the failures with:
    - Which tests failed
    - Likely responsible task (based on which files the failing tests cover)
-   - Suggestion: re-run the responsible task's agent with the test failure as context.
+
+   Then fix it in this session: every task is merged by now, so no agent is re-dispatched. The three-run cap of `/work` Phase 3 applies, with a full run of the command after each fix. Still failing after the third run, it is a blocker: ask the user, or in auto mode accept it and list it in the 5d summary.
 
    Read that task's `task-<N>-report.md` for the detail before reporting. This is the third and last case where a report file is read.
 

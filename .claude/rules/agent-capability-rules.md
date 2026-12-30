@@ -12,7 +12,7 @@ Hard rules and learned lessons for the capability contract carried by every file
 
 For skill authoring rules, see `skill-rules.md`. For review-agent discipline, see `review-agent-rules.md`. For CLI overlay rules, see `cli-overlay-rules.md`.
 
-**Scope:** The contract is enforced at runtime on Claude Code only. `.cursor-plugin/plugin.json` registers all 21 agents -- parity with the Claude manifest is asserted by `tests/manifests/test-manifest-parity.sh` -- and `.codex-plugin/plugin.json` registers none, so on that CLI the `disallowedTools` and `effort` fields are documentation rather than enforcement. This is a coverage limitation of the overlays, not a violation of the contract -- the same values ship to every CLI, and no overlay forks them. The verifier checks text, not behavior: it proves the frontmatter matches the assignment, not that the runtime honored it. Behavioral confirmation is a manual `/quiver:review --deep` transcript read.
+**Scope:** The contract is enforced at runtime on Claude Code only. `.cursor-plugin/plugin.json` registers all 16 agents -- parity with the Claude manifest is asserted by `tests/manifests/test-manifest-parity.sh` -- and `.codex-plugin/plugin.json` registers none, so on that CLI the `disallowedTools` and `effort` fields are documentation rather than enforcement. This is a coverage limitation of the overlays, not a violation of the contract -- the same values ship to every CLI, and no overlay forks them. The verifier checks text, not behavior: it proves the frontmatter matches the assignment, not that the runtime honored it. Behavioral confirmation is a manual `/quiver:review --deep` transcript read.
 
 The verifier runs in CI. `.github/workflows/tests.yml` calls `tests/run-all.sh` on every pull request and on every push to `master`, and the runner discovers this test along with the rest of `tests/`. It also stays directly invocable on its own: `bash tests/agents/test-capability-profile-contract.sh`. CI is the enforcement point; no PostToolUse hook is needed for it.
 
@@ -28,7 +28,7 @@ Non-negotiable. Every agent file must satisfy all of these, and the verifier fai
 
 **CP3. Denylist only, never an allowlist.** Agents set `disallowedTools`, never `tools`. An allowlist that names an unavailable tool is a launch failure, and `disallowedTools` emptying a `tools` list launches a subagent with zero tools and no refusal from Claude Code.
 
-**CP4. No `mcp__` pattern in any profile.** context7 and codegraph are load-bearing for 10 agents, and a bare `mcp__*` entry in `disallowedTools` removes every MCP tool from every server. Server-scoped denial (`mcp__<server>` or `mcp__<server>__*`) does work and leaves other servers intact, but no current profile needs it -- add one deliberately if that changes, never as a blanket pattern.
+**CP4. No `mcp__` pattern in any profile.** Agents reach context7, and any code index the user has installed, only through MCP tools, and a bare `mcp__*` entry in `disallowedTools` removes every MCP tool from every server. Server-scoped denial (`mcp__<server>` or `mcp__<server>__*`) does work and leaves other servers intact, but no current profile needs it -- add one deliberately if that changes, never as a blanket pattern.
 
 **CP5. Field spelling is per artifact type.** Agents use camelCase `disallowedTools`. Skills use kebab-case `disallowed-tools`. A wrong-case key produces no warning, no error, and applies no restriction. Never document the two as one string.
 
@@ -82,11 +82,6 @@ Effort tiers: `low` = mechanical lookup or single-pass parsing with no hypothesi
 | `stack-researcher` | `read-only-web` | `medium` |
 | `project-context-analyst` | `read-only` | `medium` |
 | `code-navigator` | `read-only` | `medium` |
-| `code-locator` | `read-only` | `low` |
-| `code-tracer` | `read-only` | `medium` |
-| `log-analyzer` | `read-only` | `low` |
-| `regression-finder` | `read-only` | `medium` |
-| `environment-checker` | `read-only` | `medium` |
 | `fix-reviewer` | `read-only` | `medium` |
 | `plan-reviewer` | `read-only` | `medium` |
 
@@ -95,7 +90,7 @@ Effort tiers: `low` = mechanical lookup or single-pass parsing with no hypothesi
 ## Learned Lessons
 
 **LC1. `Agent` is deliberately in no denylist.**
-Every profile leaves the `Agent` tool available, so a subagent can spawn subagents of its own (measured on Claude Code 2.1.258: depth 3 below main, 20 concurrent per session). The obvious hardening is to add `Agent` to `read-only`, on the theory that a deep-mode review of ten agents each fanning out would hit the concurrency cap and multiply cost. Measured 2026-09-06 across 109 review-agent transcripts in the maintainer's local session logs: 3 calls to `Agent`, all inside one review of the 31-file capability-contract change, each a single spawn of `claude-code-guide` to verify agent frontmatter semantics against the official docs. No reviewer spawned a reviewer, no run touched the cap, and the worst observed concurrency was 13. The shape is a route around the profile's web denial, not a fan-out, and it appeared only because the code under review was Claude Code plugin configuration -- a case context7 does not cover and a normal project never presents. Those three spawns produced verified citations where the alternative was a guess, which is what RA8 asks for. Denying `Agent` would also reach every `read-only` member at once, closing legitimate delegation such as `code-navigator` handing a locate query to `code-locator`, for a problem measured at zero.
+Every profile leaves the `Agent` tool available, so a subagent can spawn subagents of its own (measured on Claude Code 2.1.258: depth 3 below main, 20 concurrent per session). The obvious hardening is to add `Agent` to `read-only`, on the theory that a deep-mode review of ten agents each fanning out would hit the concurrency cap and multiply cost. Measured 2026-09-06 across 109 review-agent transcripts in the maintainer's local session logs: 3 calls to `Agent`, all inside one review of the 31-file capability-contract change, each a single spawn of `claude-code-guide` to verify agent frontmatter semantics against the official docs. No reviewer spawned a reviewer, no run touched the cap, and the worst observed concurrency was 13. The shape is a route around the profile's web denial, not a fan-out, and it appeared only because the code under review was Claude Code plugin configuration -- a case context7 does not cover and a normal project never presents. Those three spawns produced verified citations where the alternative was a guess, which is what RA8 asks for. Denying `Agent` would also reach every `read-only` member at once, closing legitimate delegation such as a reviewer handing a mapping query to `code-navigator`, for a problem measured at zero.
 *Prevention:* Do not add `Agent` to a profile on the fan-out argument without a new measurement. Re-open this when a review transcript shows a reviewer spawning more than one subagent, a reviewer spawning another review agent, or the string `Concurrent subagent limit reached`. The measurement is a grep for `"name":"Agent"` over the `agent-*.jsonl` files in the project's transcript directory, split by whether the file's first message carries a `## Diff Manifest`. Add `LC2`, `LC3`, ... as issues surface, following the `*Prevention:*` format used in the other rules files.
 
 **LC2. `Skill` is denied in every profile.**

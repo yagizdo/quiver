@@ -210,11 +210,10 @@ For every node whose anchor references excluded chrome, add a **Reconciliation**
 
 ## Step 6 -- Codebase Grounding
 
-First resolve `codegraph_available`. Use the Glob tool on `.codegraph/*` at the project
-root. A non-empty result resolves it to the literal `true`; an empty result resolves it
-to the literal `false`. Resolve `lsp_available` the same way, from whether the LSP tool
-is present in this session. Both values go into the prompt below as literals -- a
-dispatched prompt containing `{true|false}` is a bug, not a template.
+First resolve `lsp_available` from whether the LSP tool is present in this session:
+present resolves it to the literal `true`, absent to the literal `false`. The value goes
+into the prompt below as a literal -- a dispatched prompt containing `{true|false}` is a
+bug, not a template.
 
 Dispatch the `quiver:code-navigator` agent. The prompt must be self-contained -- the agent has no memory of this conversation.
 
@@ -225,7 +224,6 @@ Agent(
   prompt="Task: a Figma design is about to be implemented as code in this project.
   Map the existing systems the implementation must reuse.
 
-  codegraph_available: <literal true or false, resolved above>
   lsp_available: <literal true or false, resolved above>
 
   Report:
@@ -341,17 +339,19 @@ picked: on a CLI that renders the call as plain text instead of buttons, that li
 the only thing explaining the choice.
 
 **Resolve the overwrite decision here too.** Before composing the call, use the Glob tool
-on `.claude/plans/*<slug>-design-plan.md`. If a match exists, summarize what this
+on `.claude/plans/????-??-??-<slug>-design-plan*.md`. If a match exists, take the most
+recent one and summarize what this
 extraction changed against the existing plan -- node count, node IDs added or dropped,
 token map rows that differ -- and carry Question 3 in this same call. Deciding it here is
 what makes Step 8 the run's last question instead of a promise Step 9 breaks.
 
 **`--no-commit` closes Question 1 before the call is composed.** Record
 `commit_strategy: none`, leave Question 1 out of the call entirely, and print once:
-`> --no-commit: this build writes no commit.` Asking a question whose answer is already
+`> --no-commit: this build writes no commit.` `NO_GIT` closes it the same way and prints
+nothing. Asking a question whose answer is already
 fixed is worse than not asking it. The call carries one question fewer.
 
-**Question 1 -- Commit strategy.** Header: `Commits`. Skipped when `--no-commit` was passed.
+**Question 1 -- Commit strategy.** Header: `Commits`. Skipped when `--no-commit` was passed or on `NO_GIT`.
 > How should the build commit its work?
 
 Buttons: `["No commit -- leave changes in the working tree (Recommended)", "One commit per task", "One commit at the end"]`
@@ -409,8 +409,9 @@ children as reference and leaves a task list that builds an empty frame. Scoping
 child is what the question is for: it keeps that child's subtree and turns its siblings
 into reference.
 
-Default it to `all` when the question was not asked. A described selection is a scoped
-selection, and Step 9 scopes it from the description rather than from a button.
+When the question was not asked, take the scope from the first of these that applies: the
+description in `$ARGUMENTS`, the `### Goal` line of the plan being updated, `all`. A described
+selection is a scoped selection, and Step 9 scopes it from the description rather than from a button.
 
 **In auto mode this call is the single consent point for the whole run (R6).** Answering it
 authorizes the plan write, every task's implementation, and the bounded fix loop. Say what
@@ -679,8 +680,6 @@ Buttons: `["Build it now -- run /design-build", "Review the plan first", "Stop h
 
 ## Anti-Patterns
 
-Follow all rules in `.claude/rules/skill-rules.md`. Additionally:
-
 - **Don't** write implementation code. This skill extracts and plans.
 - **Don't** call any figma-bridge write tool. Read-only against Figma, always.
 - **Don't** round or normalize Figma measurements. A 17px gap is 17px in the plan.
@@ -696,4 +695,4 @@ Follow all rules in `.claude/rules/skill-rules.md`. Additionally:
 - **Don't** treat `--auto` as permission to guess an answer. It removes the handoff prompt, not the questions that decide what gets built.
 - **Don't** forward `--auto` from the interactive "Build it now" branch. That button consents to one step.
 - **Don't** ask Step 8's commit question when `--no-commit` was passed. The answer is already fixed.
-- **Don't** dispatch a prompt containing `{true|false}`. `codegraph_available` and `lsp_available` are resolved to literals before Step 6 dispatches.
+- **Don't** dispatch a prompt containing `{true|false}`. `lsp_available` is resolved to a literal before Step 6 dispatches.

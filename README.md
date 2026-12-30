@@ -103,7 +103,7 @@ Run `/quiver:setup` once in a project to set how commits, checks, and reviews wo
 |-----------|-------|
 | Hooks | 4 |
 | Skills | 25 |
-| Agents | 21 |
+| Agents | 16 |
 
 ## What Do I Use?
 
@@ -319,8 +319,7 @@ then undoes every edit before it returns.
 | `best-practices-researcher` (`quiver:best-practices-researcher`) | Deprecated APIs and outdated patterns versus current library docs |
 | `stack-researcher` (`quiver:stack-researcher`) | Answers open technical questions before code is written, with a source for every answer |
 | `project-context-analyst` (`quiver:project-context-analyst`) | Prior decisions, past bugs, and churn patterns in this area of the codebase |
-| `code-locator` (`quiver:code-locator`) | Fast file:line locations for "where is X / what calls Y" without heavy mapping |
-| `code-navigator` (`quiver:code-navigator`) | CodeGraph-first codebase explorer that maps files, symbols, and patterns relevant to a task |
+| `code-navigator` (`quiver:code-navigator`) | Codebase explorer that maps files, symbols, and patterns relevant to a task |
 
 <!-- agents:research-end -->
 
@@ -329,10 +328,6 @@ then undoes every edit before it returns.
 
 | Agent | What it does |
 |-------|--------------|
-| `code-tracer` (`quiver:code-tracer`) | Traces execution paths across files to find where behavior diverges from expectation |
-| `log-analyzer` (`quiver:log-analyzer`) | Parses log dumps and stack traces to extract error patterns and map them to source code |
-| `regression-finder` (`quiver:regression-finder`) | Analyzes git history to find which commit introduced a bug |
-| `environment-checker` (`quiver:environment-checker`) | Checks dependency versions, config files, and environment setup for mismatches |
 | `fix-reviewer` (`quiver:fix-reviewer`) | Reviews every proposed fix for overengineering, workarounds, and architectural consistency |
 
 <!-- agents:debug-end -->
@@ -355,7 +350,7 @@ This plugin includes a [Context7](https://context7.com) MCP server for real-time
 - `resolve-library-id`: Find library ID for a framework/package
 - `query-docs`: Get documentation for a specific library
 
-Supports 100+ frameworks including Rails, React, Next.js, Vue, Django, Laravel, and more. Library/framework names from your codebase are sent to the service only during review agent execution (e.g., best-practices checks), not at plugin load time.
+Supports 100+ frameworks including Rails, React, Next.js, Vue, Django, Laravel, and more. When a skill or an agent looks up docs, for example in `/plan`, `/advise`, or a review, the library name and the question go to the service. Loading the plugin sends neither.
 
 ### figma-bridge (optional, for `/quiver:design` and `/design-fix`)
 
@@ -384,7 +379,7 @@ Code the command sends to Blender runs with your user's rights, and Quiver's com
 
 ## Setup
 
-Quiver writes its working files into your project: specs from `/brainstorm` in `.claude/specs/` (earlier releases used `docs/brainstorms/`), plans in `.claude/plans/`, review reports in `.claude/reports/`, handovers in `.claude/handovers/`, `/work` progress in `.claude/work/`, `/quiver:3d-asset` work files in `.claude/3d-asset/`, and `/quiver:flow` handoff files in `.claude/flow/`, along with its journal when your project has none. They stay out of git with no setup. The first time a skill writes one of these folders in a git repository, it adds the folder to `.git/info/exclude` and prints a line saying so. That file is git's local ignore list for your clone: the folder drops out of `git status`, and no file in the repository changes.
+Quiver writes its working files into your project: specs from `/brainstorm` in `.claude/specs/` (earlier releases used `docs/brainstorms/`), plans in `.claude/plans/`, review reports in `.claude/reports/`, handovers in `.claude/handovers/`, `/work` progress in `.claude/work/`, `/quiver:ship` project state in `.claude/ship/`, `/quiver:3d-asset` work files in `.claude/3d-asset/`, and `/quiver:flow` handoff files in `.claude/flow/`, along with its journal when your project has none. They stay out of git with no setup. The first time a skill writes one of these folders in a git repository, it adds the folder to `.git/info/exclude` and prints a line saying so. That file is git's local ignore list for your clone: the folder drops out of `git status`, and no file in the repository changes.
 
 To keep a folder in git instead, commit a file in it, or say so in the project's `CLAUDE.md` or `AGENTS.md`. The hook that saves a handover at compaction cannot read those files, so commit a file in `.claude/handovers/` instead. A folder already listed in `.git/info/exclude` stays out of git until you delete its line there.
 

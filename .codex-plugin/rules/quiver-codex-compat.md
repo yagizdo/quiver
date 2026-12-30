@@ -40,6 +40,8 @@ Quiver skills dispatch specialized agents using the Agent tool with a `subagent_
 2. Find the corresponding `.md` file in the plugin's `agents/` directory:
    - Review agents: `agents/review/<name>.md`
    - Research agents: `agents/research/<name>.md`
+   - Debug agents: `agents/debug/<name>.md`
+   - Workflow agents: `agents/workflow/<name>.md`
 3. Read the full file content -- the YAML frontmatter plus the markdown body is the agent's persona prompt.
 4. Spawn a worker agent with the persona prompt plus the task-specific context (diff, file list, etc.) that the skill provides:
    - `spawn_agent(agent_type="worker", message=<persona prompt + task context>)`

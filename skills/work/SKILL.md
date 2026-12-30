@@ -119,7 +119,7 @@ Check if this is a plan created to address review findings:
 - **Fallback**: Scan plan content for paths matching `.claude/reports/review-*.md` or `review-*_*-*-*.md`.
 - If detected, read the review report file. If the file exists, note this as a **review-fix plan** and carry the parsed findings forward to Phase 4. If the file does not exist, warn: "Review report not found at {path}. Proceeding without review-aware verification."
 - If no review reference detected, proceed normally.
-- **Iteration tracking**: Read the plan's `review_iteration` frontmatter field (default: `1` if absent). If `review_iteration >= 2`, this is the **final iteration** -- Phase 4c verification is the only quality gate, and Phase 4d agent review is skipped unconditionally.
+- **Iteration tracking**: Read the plan's `review_iteration` frontmatter field (default: `1` if absent). If `review_iteration >= 2`, this is the **final iteration** -- Phase 4c verification is the only quality gate.
 
 #### 1d -- Flag ambiguities
 
@@ -179,7 +179,7 @@ The orchestrator copies the test value into every brief's `Test command:` line. 
 Tasks that share a file run one after another anyway, so an agent for each buys no time and costs a worktree, a brief, and a full read of the same files. Go through the tasks in plan order. A task joins an earlier task, or an earlier set, when all of these hold:
 
 - every task involved has at most five steps;
-- one of the two file lists (Create, Modify, and Test together) contains every file of the other; for a set, its combined list counts;
+- one of the two file lists (every path it names, Delete and Move included) contains every file of the other; for a set, its combined list counts;
 - joining makes no circle: with every set formed so far treated as one node, no path of waiting (`blockedBy` or a shared file) leaves the joining task, passes through another task or set, and reaches the set it would join;
 - the set stays at five tasks or fewer.
 
@@ -221,7 +221,7 @@ Apply these rules, which restate `skills/work/orchestrator.md` Section 0:
 | State | Action |
 |-------|--------|
 | No file, or a file whose first two lines are not a `# work ledger -- plan:` line followed by a `# run:` line | Fresh run. Before the first write, apply the keep-local rule in `skills/local-files/SKILL.md` for `.claude/work/` and for `.claude/worktrees/`, where Claude Code puts the agents' folders. Create the directory if needed, overwrite the file with the identity header. Do not suffix -- a directory with no identity claims no plan. |
-| First line names this plan file, and every completion line's task number and title match the plan | Resumable. Do not re-dispatch any task carrying a `Task <N> [<task title>]: complete (branch <branch>, commits <base7>..<head7>)` line. Merge a completed task's branch unless a `Task <N>: merged` line also exists for it -- a `complete` line records that the work was done, not that it landed. A complete line reading `commits none` has no branch to merge. Resume dispatch at the first task with no matching `complete` line. Overwrite the `# run:` line with this run's start timestamp and read it back -- the workspace now belongs to this run. |
+| First line names this plan file, and every completion line's task number and title match the plan | Resumable. Do not re-dispatch any task carrying a `Task <N> [<task title>]: complete (branch <branch>, commits <base7>..<head7>)` line. Merge a completed task's branch unless a `Task <N>: merged` line also exists for it -- a `complete` line records that the work was done, not that it landed. A `merged` task whose commits are not in the current branch stops the run, as `skills/work/orchestrator.md` Section 0 describes. A complete line reading `commits none` has no branch to merge. Resume dispatch at the first task with no matching `complete` line. Overwrite the `# run:` line with this run's start timestamp and read it back -- the workspace now belongs to this run. |
 
 For a ledger naming a different plan file, or a completion line whose title no longer matches the plan, `skills/work/orchestrator.md` Section 0 "Resume rules" is authoritative -- follow it there and print the line it requires.
 
@@ -262,7 +262,7 @@ Before shipping, verify the work meets standards.
 6. **Plan checkboxes updated** (if applicable).
 7. **Post-merge test suite passes** (when orchestration was used): the evidence line from item 1 covers the merged result, so do not run the command a second time for this item; all worktree branches merged with no unresolved conflicts.
 
-**These are BLOCKING -- fix all before proceeding to Phase 5.**
+**These are BLOCKING -- fix all before proceeding to Phase 5.** In auto mode, a task or a post-merge failure already accepted after three failed attempts does not block: leave its failing check and its unfinished entry as they are, and list both in the 5d summary.
 
 #### 4b -- System-wide impact check
 
@@ -311,24 +311,9 @@ If Phase 1 identified this as a review-fix plan and the review report was succes
 
 <!-- SYNC: This verification parses the report format defined in skills/review/synthesis.md, section `## Synthesized report structure`. If the report structure changes, update the parsing logic here. It reads each finding's severity, file path, title, and text, plus each finding's `Verification:` line for the item 2 scope rule only, and nothing else: the What's Working Well, Recommended Fix Order and Senior Assessment sections, each finding's `Disposition:` line, the `Dispositions:` and `Notes:` lines in Review Context, the `## Notes` section, the `**Deferred:**` line, and the `Fix corrected:`, `Fix flagged:` and `No verified fix` notes are invisible to it. A Critical marked Not addressed blocks in item 5 whatever its disposition. -->
 
-#### 4d -- Optional: Agent-assisted review
-
-**SKIP this phase entirely if this is a review-fix plan.** The Phase 4c verification is the quality gate for review-fix work. Dispatching review agents on review-fix changes creates infinite loops -- the agents will always find new issues that weren't in the original scope.
-
-**Skip it too when `/quiver:ship` started this run and its review will follow.** Both must hold: the `ship` skill invoked `/work` in this conversation (`--auto` alone does not show that, because a user can pass it), and git is available with a `<default branch>` that Phase 2 found. `/quiver:ship` then runs `/quiver:review` on this branch next. Without git or such a branch it skips that review, so this phase stays.
-
-**Skip it too when `/quiver:flow` started this run**, which means that skill invoked `/work` in this conversation: its own review follows.
-
-For **non-review-fix plans** with large, risky, or security-sensitive changes, consider dispatching review agents. Discover available review agents by scanning `agents/review/*.md` and dispatch them in parallel -- one `Agent` call per agent, all in a single response, the way `skills/review/SKILL.md` Step 2 does it. The scan skips `finding-verifier`, which needs a finding and a reviewed commit that this phase never supplies.
-
-**Do not use review agents by default.** Tests + linting + pattern-following is sufficient for most work. Reserve agent reviews for:
-- Large refactors (10+ files) that are NOT review-fix plans
-- Security-sensitive changes (auth, permissions, data access)
-- Complex business logic or algorithms
-
 #### 4e -- Full run after a late change
 
-Check whether files changed after the pass 4a printed: a lint command that fixed files, or an edit made in 4a, 4b, 4c, or 4d. Compare the tree ids as `### Reusing a pass` in `skills/verification/SKILL.md` describes. When a project file changed, or there is no id to compare and anything was edited, run the resolved test command once, print the new evidence line, and record its tree id. That line replaces the one from 4a in everything that follows. A failure blocks like any item in 4a: fix it, then run again. When nothing changed, print nothing and go on.
+Check whether files changed after the pass 4a printed: a lint command that fixed files, or an edit made in 4a, 4b, or 4c. Compare the tree ids as `### Reusing a pass` in `skills/verification/SKILL.md` describes. When a project file changed, or there is no id to compare and anything was edited, run the resolved test command once, print the new evidence line, and record its tree id. That line replaces the one from 4a in everything that follows. A failure blocks like any item in 4a: fix it, then run again. When nothing changed, print nothing and go on.
 
 ### Phase 5: Ship
 
@@ -350,7 +335,7 @@ When a commit hook changed files during that commit, the tested code is not the 
 
 With `--no-commit`, print `> The changes are in the working tree, not committed. A pull request needs commits, so none is offered here.`, print no review command and ask nothing, in auto mode too, then move to 5c. The last paragraph of this step still holds.
 
-When `/quiver:flow` started this run (the 4d test), print neither the review command nor the question below and move to 5c: that skill runs the review and asks about the pull request itself. The last paragraph of this step still holds.
+When `/quiver:flow` started this run, which means that skill invoked `/work` in this conversation, print neither the review command nor the question below and move to 5c: that skill runs the review and asks about the pull request itself. The last paragraph of this step still holds.
 
 After committing (or if all commits were already made during Phase 3), print the review command as text:
 > Review before merging: /quiver:review --base <default branch> --run-checks
@@ -407,7 +392,6 @@ This summary ends `/work`. It does not end the turn when another skill loaded `/
 - **Don't** use `git add .` -- stage specific files to avoid accidental inclusions.
 - **Don't** commit with "WIP" messages -- wait until a logical unit is complete.
 - **Don't** force through blockers -- stop, note the issue, ask the user.
-- **Don't** over-review simple changes -- save agent reviews for genuinely complex or risky work.
 - **Don't** leave TodoWrite tasks unfinished -- track progress or lose track of what is done.
 - **Don't** move on at 80% -- finish the feature before starting something new.
 - **Don't** commit directly to `<default branch>`, `main`, `master`, `develop`, or `trunk` without explicit user permission.

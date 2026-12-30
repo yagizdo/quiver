@@ -57,7 +57,7 @@ OpenCode 1.16.2+ does not list Quiver skills in its `/` autocomplete menu. The T
 
 Two ways to invoke them:
 
-**Slash prefix.** Type `/brainstorm <idea>`, `/hypothesis-debugging <bug>`, or any other `/skill-name` directly and submit. The bootstrap teaches the model to match the prefix against each skill's `when-to-use:` frontmatter and load the skill via the `skill` tool. No autocomplete, but the skill runs.
+**Slash prefix.** Type `/brainstorm <idea>`, `/hypothesis-debugging <bug>`, or any other `/skill-name` directly and submit. The bootstrap teaches the model to match the prefix against each skill's name and description and load the skill via the `skill` tool. No autocomplete, but the skill runs.
 
 **Plain language.** Describe what you want: "debug this login bug", "brainstorm a todo app", "review my changes". The bootstrap dispatches the matching skill the same way.
 
@@ -90,11 +90,11 @@ The full skill list lives in the `skill` tool. Run `use skill tool to list skill
 
 ### Agents
 
-Quiver provides 21 specialist agents. Invoke them with `@agentname`:
+Quiver provides 16 specialist agents. The plugin registers skills only, so `@agentname` does not start one on OpenCode. A skill that needs an agent reads its file under `agents/<category>/` in the clone and passes that text to the `task` tool. This path has not been run on OpenCode. The agents:
 
 - **Review:** `@architecture-strategist`, `@logic-reviewer`, `@waste-detector`, `@stress-tester`, `@security-audit`, `@test-reviewer`, `@developer-experience-auditor`, `@report-checker`, `@senior-reviewer`, `@finding-verifier`
-- **Research:** `@best-practices-researcher`, `@project-context-analyst`, `@code-navigator`, `@code-locator`, `@stack-researcher`
-- **Debug:** `@code-tracer`, `@log-analyzer`, `@regression-finder`, `@environment-checker`, `@fix-reviewer`
+- **Research:** `@best-practices-researcher`, `@project-context-analyst`, `@code-navigator`, `@stack-researcher`
+- **Debug:** `@fix-reviewer`
 - **Workflow:** `@plan-reviewer`
 
 ### Personal Skills
@@ -154,7 +154,7 @@ The Quiver OpenCode plugin does five things:
 Skills speak in actions rather than naming any one runtime's tools. On OpenCode these resolve to:
 
 - "Create a todo" / "mark complete in todo list" -> `todowrite`
-- `Subagent (general-purpose):` -> `task` tool with `subagent_type: "general"` (or `"explore"` for codebase exploration, or a specific Quiver subagent)
+- `Subagent (general-purpose):` -> `task` tool with `subagent_type: "general"` (or `"explore"` for codebase exploration); a Quiver agent is not registered here: give `general` the text of the agent's file, `agents/<category>/<name>.md` beside the `skills/` folder, as its prompt
 - "Invoke a skill" -> OpenCode's native `skill` tool
 - "Read a file" -> `read`
 - "Create a file" / "edit a file" / "delete a file" -> `apply_patch`
@@ -176,7 +176,7 @@ OpenCode does not have the `AskUserQuestion` tool.
 
 The `Agent` tool for spawning subagents is Claude Code-specific.
 
-**Replacement:** Use `@agentname` mentions to invoke subagents. Multi-agent orchestration (like `/review`) uses OpenCode's `task` tool for sequential subagent dispatch instead of parallel Claude Code subagents.
+**Replacement:** OpenCode's `task` tool. Multi-agent orchestration (like `/review`) dispatches its subagents through it one after another instead of in parallel, each with the text of its agent file as the prompt.
 
 ### 3. Session hooks (PreCompact, PostCompact, SessionStart)
 
@@ -190,8 +190,8 @@ Inline shell blocks (`!`command``) work identically in OpenCode. No adaptation n
 
 ### 5. Frontmatter fields (when-to-use, name)
 
-`when-to-use:` and `name:` fields in skill files are Claude Code-specific.
-OpenCode ignores them. No action needed.
+OpenCode reads `name:` and `description:` from a skill file and ignores the
+`when-to-use:` field. No action needed.
 
 ### 6. Handover file paths
 

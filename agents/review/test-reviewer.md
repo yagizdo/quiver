@@ -52,7 +52,7 @@ For each test added or modified in the diff, evaluate what it actually proves.
    - **Weak**: Asserts existence or no-throw (`expect(fn).not.toThrow()`, `expect(result).toBeTruthy()`)
    - **Vacuous**: Asserts mock interactions only (`expect(mockDb.save).toHaveBeenCalledTimes(1)`) -- proves the test called the mock, not that the code works
 
-2. **Removal test.** For each assertion, ask: "If I removed this assertion, would the test still pass?" If yes, the assertion adds no value. If every assertion in a test is removable, the test is dead weight.
+2. **Removal test.** For each assertion, ask: "If I removed this assertion, is there a wrong behavior of the code this test would stop catching?" If no, the assertion adds no value. If every assertion in a test is removable, the test is dead weight.
 
 3. **Mock coverage ratio.** If a test mocks more than it exercises, flag it. A test that mocks the database, the API client, and the logger to test a function that calls all three is testing the wiring, not the behavior.
 

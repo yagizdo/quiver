@@ -42,7 +42,7 @@ Read by `skills/review/SKILL.md` Step 3 in both modes, and the step numbers here
    - **Subjective style opinions** (**Deep mode only**): If a finding flags naming, formatting, or structural preferences where reasonable developers would disagree -> DISCARD. Record as filtered stylistic.
    - **Phantom citations**: For each finding with a `file_path:line_number` reference, verify the citation. Apply this graduated check (per Step 3 item 0, do NOT default to DISCARD on the first mismatch):
      - **(a) `file_path` must exist in the repository.** If not -> DISCARD as filtered phantom citation. (True fabrication: cited file does not exist.)
-     - **(b) `line_number` must fall within the file's actual line count.** If not -> DISCARD as filtered phantom citation. (True fabrication: cited line is past EOF.)
+     - **(b) `line_number` must fall within the file's actual line count.** If not, the line number is wrong but the content may still be in the file: run the recovery procedure in (c).
      - **(c) If the finding describes specific content at that line and the cited line's actual content does NOT match**, do not discard immediately. **Recovery procedure:** Search the file for the described content (grep distinctive snippets, key tokens, or quoted phrases from the finding body). Three outcomes:
        1. **Found at a different line:** correct the citation to the new line and keep the finding. Add a brief `Citation corrected: original line N -> actual line M` note in the finding body for transparency.
        2. **Found but ambiguous (multiple plausible matches):** keep the finding with the original citation and add `Citation note: line uncertain, content present in file at lines [list]`. Do not discard.
