@@ -545,6 +545,14 @@ def screen(*wanted: str) -> Callable[[Path], None]:
     return after
 
 
+def edited_brief(key: str, value: str, item: int | None = None) -> Callable[[Path], None]:
+    def before(work: Path) -> None:
+        brief = json.loads((work / "brief.json").read_text(encoding="utf-8"))
+        (brief if item is None else brief["items"][item])[key] = value
+        (work / "brief.json").write_text(json.dumps(brief), encoding="utf-8")
+    return before
+
+
 # One problem in round 1 (a floating leg), two in rounds 2 and 3 (and a missing one).
 def lift_leg() -> None:
     bpy.data.objects["Leg"].location.z += 0.05
@@ -560,6 +568,12 @@ THREE_ROUNDS = [
     Step(["check"], expect={"contact": "problem", "count": "problem"}, before=changed(drop_a_leg)),
     Step(["check"], expect={"contact": "problem", "count": "problem"}, before=changed(move("Top", x=0.01)),
          after=screen("Next: stop repairing; hand over round 1,")),
+    # A new request in the same work folder starts its own count and ranks only its own rounds.
+    Step(["check"], expect={"contact": "problem", "count": "problem"}, before=edited_brief("request", "a new one"),
+         after=screen("Next: fix the problems")),
+    Step(["check"], expect={"contact": "problem", "count": "problem"}, before=changed(move("Top", x=0.01))),
+    Step(["check"], expect={"contact": "problem", "count": "problem"}, before=changed(move("Top", x=0.01)),
+         after=screen("Next: stop repairing; hand over round 6,")),
 ]
 
 
@@ -782,6 +796,7 @@ def accepted(work: Path) -> None:
 def accepted_unchecked(work: Path) -> None:
     text = delivered(work, "report.md")
     assert "| R1 | A thing | cannot tell |" in text and "| Cube |" in text, text
+    assert "## Not checked\n\n- measurements: " in text, text
 
 
 def exported(name: str) -> Callable[[Path], None]:
@@ -832,6 +847,12 @@ FINAL_CASES = [
         Step(FINAL, expect={}, before=answers(SEEN, QUOTED, other=["a dent on the left"]),
              after=everything_delivered),
         Step(FINAL, expect={"latest": "warning"}, before=newer_asset),
+    ]),
+    ("final-changed-requirement", cube(), judged(), [
+        Step(["check"]),
+        Step(["check"], before=lambda work: (answers(SEEN, QUOTED)(work), edited_brief("need", "Other", 1)(work)),
+             after=rounds_are(1, 2)),
+        Step(["final", "--round", "2"], exit=3, expect={"evidence": "problem"}, after=missing_named("R2", "R3")),
     ]),
     ("final-earlier-round", cube(), CUBE, [
         Step(["check"]),
@@ -1037,6 +1058,24 @@ def told(work: Path) -> None:
     assert settings == ["render resolution_x was 1920 and is now 800."], settings
 
 
+def curve_and_dense_mesh() -> None:
+    """A curve, and a mesh with as many points as are too many to hash."""
+    path = bpy.data.curves.new("Path", "CURVE")
+    path.splines.new("POLY").points.add(1)
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new("Path", path))
+    mesh_object("Dense", [(i, 0, 0) for i in range(200_000)], [])
+
+
+def move_point() -> None:
+    bpy.data.objects["Path"].data.splines[0].points[0].co.x += 1
+
+
+def shapes_not_compared(work: Path) -> None:
+    results = json.loads((work / "compare" / "report.json").read_text(encoding="utf-8"))["results"]
+    got = sorted((line["part"], line["state"]) for line in results if line["check"] == "objects")
+    assert got == [("Dense", "not run"), ("Path", "not run")], got
+
+
 COMPARE = ["compare", "--before", "{work}/a.json", "--after", "{work}/b.json"]
 
 OTHER_CASES = [
@@ -1047,6 +1086,9 @@ OTHER_CASES = [
     ("compare-changed", table, None, [
         Step(COMPARE, expect={"objects": "warning", "settings": "warning", "counts": "warning"},
              before=two_states(render_and_move), after=told),
+    ]),
+    ("compare-shape-not-hashed", curve_and_dense_mesh, None, [
+        Step(COMPARE, expect={}, before=two_states(move_point), after=shapes_not_compared),
     ]),
     ("compare-unreadable", None, None, [Step(COMPARE, exit=3, expect={"states": "problem"})]),
 ]

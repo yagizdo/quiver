@@ -81,6 +81,7 @@ EXPORT_SIZE_TOLERANCE = 0.01  # no source: share by which the size of an export 
 PATH_BUFFER = 1023  # Blender's longest path: writing this many first leaves nothing of an old one
 SHORTEST_NAME = 3  # no source: a shorter user name matches bytes by chance
 HASH_BELOW = 200_000  # no source: above this many points, a change of shape is not looked for
+SHAPELESS = ("EMPTY", "CAMERA", "LIGHT", "SPEAKER", "LIGHT_PROBE")  # object types with no shape to compare
 STATES = ("not run", "pass", "warning", "problem")  # from the least to the most serious
 MODIFIER_VALUES = {  # the settings an artist asks about first, by modifier type
     "ARRAY": ("count",), "BEVEL": ("width", "segments"), "BOOLEAN": ("operation", "object"),
@@ -1049,9 +1050,10 @@ def numbered(record: list[dict]) -> list[dict]:
     return [entry for entry in record if entry["mode"] == "check" and isinstance(entry["round"], int)]
 
 
-def round_of(record: list[dict], blend_hash: str) -> int:
-    rounds = {entry["blend_hash"]: entry["round"] for entry in numbered(record)}
-    return rounds.get(blend_hash) or max(rounds.values(), default=0) + 1
+def round_of(record: list[dict], blend_hash: str, brief_hash: str) -> int:
+    """The number this .blend and this brief already have, or the next free one."""
+    rounds = {(entry["blend_hash"], entry["brief_hash"]): entry["round"] for entry in numbered(record)}
+    return rounds.get((blend_hash, brief_hash)) or max(rounds.values(), default=0) + 1
 
 
 def fewest_problems(record: list[dict]) -> int:
@@ -1102,8 +1104,8 @@ def run_check(work: Path, stage: str | None) -> int:
 
     record = load_record(work)
     blend = Path(bpy.data.filepath)
-    blend_hash = file_hash(blend)
-    number = stage or round_of(record, blend_hash)
+    blend_hash, brief_hash = file_hash(blend), file_hash(work / "brief.json")
+    number = stage or round_of(record, blend_hash, brief_hash)
     folder = work / "rounds" / str(number)
     folder.mkdir(parents=True, exist_ok=True)
     results, numbers, model = measure(bpy.context.scene, brief)
@@ -1118,16 +1120,18 @@ def run_check(work: Path, stage: str | None) -> int:
         states[line["check"]] = max(line["state"], states.get(line["check"], "not run"), key=STATES.index)
     problems = sum(line["state"] == "problem" for line in results)
     record.append({"time": datetime.now().astimezone().isoformat(timespec="seconds"), "mode": "check",
-                   "round": number, "blend_hash": blend_hash, "brief_hash": file_hash(work / "brief.json"),
-                   "states": states, "problems": problems, "pictures": names})
+                   "round": number, "blend_hash": blend_hash, "brief_hash": brief_hash,
+                   "request": brief["request"], "states": states, "problems": problems, "pictures": names})
     asks = [f"Pictures and report are in {folder}"]
     if stage:  # the blockout is judged by eye, on shape and size only
         next_step = ("fix the problems and run check --stage blockout again." if problems
                      else "show the main picture and ask whether shape and size fit.")
     else:
         asks += questions(brief, names)
-        if problems and max(entry["round"] for entry in numbered(record)) >= ROUNDS:
-            next_step = (f"stop repairing; hand over round {fewest_problems(record)}, "
+        # a work folder can be continued with a new request, which has its own count and ranking
+        current = [entry for entry in numbered(record) if entry.get("request") == brief["request"]]
+        if problems and len({entry["round"] for entry in current}) >= ROUNDS:
+            next_step = (f"stop repairing; hand over round {fewest_problems(current)}, "
                          "which has the fewest problems.")
         elif problems:
             next_step = "fix the problems and run check again."
@@ -1474,8 +1478,9 @@ def run_final(work: Path, number: int, accept: str) -> int:
         return refuse([result("evidence", "problem", why, value=what) for what, why in missing],
                       "write the missing answers or run check again, then run final.")
 
-    lines = []
-    if not stale:
+    if stale:
+        lines = [result("measurements", "not run", f"{missing[0][1]} The asset handed over was not measured.")]
+    else:
         lines = json.loads((folder / "report.json").read_text(encoding="utf-8"))["results"]
     if missing:
         lines.append(result("evidence", "warning", f"Handed over without full evidence, because: {accept}. "
@@ -1674,6 +1679,9 @@ def differences(before: dict, after: dict) -> list[dict]:
             changed = [words.get(k, k) for k in {**old[name], **new[name]} if old[name].get(k) != new[name].get(k)]
             if changed:
                 told("objects", f"{name} changed: {', '.join(changed)}.", name)
+            # only meshes below HASH_BELOW are hashed
+            if new[name]["type"] not in SHAPELESS and None in (old[name]["hash"], new[name]["hash"]):
+                lines.append(result("objects", "not run", f"The shape of {name} was not compared.", part=name))
     for key in {**before, **after}:
         was, now = before.get(key), after.get(key)
         if key == "objects" or was == now:
