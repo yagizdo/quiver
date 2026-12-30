@@ -200,32 +200,29 @@ mentions, add an item for each one that asks for something.
 
 ## Step 5 -- Questions
 
-Ask little. Decide each open point yourself; Step 6 shows the choices that show,
-and the user can change any of them. A question is earned only when two likely
-answers lead to a different object and a wrong guess costs a rebuild.
+Most people have not pictured the result yet. Ask once, with no second round,
+and decide the rest yourself.
 
 How many, by request:
 
-- **It names the thing** ("a treasure chest", "a toy courtyard"): none, or one.
-  Its look, style, contents, and use are yours to decide.
-- **It names no thing** ("something cool"): two or three.
-- **It changes something that exists:** none, or one. The file answers the rest.
-  When the target and the rule are given (rename with a prefix, set percentages),
-  ask none.
+- **Make:** up to three: where it will be used, how it should look, what moves.
+  Skip what the request says. When it names no thing ("something cool"), ask what
+  it is first.
+- **Change or copy:** none, or one, only when two likely answers lead to a
+  different object and a wrong guess costs a rebuild. The file or picture answers
+  the rest. When the target and the rule are given (rename with a prefix, set
+  percentages), ask none.
 
 When you ask, make one `AskUserQuestion` call. Each option says in one line what
-it leads to. Put the recommended answer first and include "You choose". Take them
-in this order:
-
-1. What it is for.
-2. How it should look.
-3. The one open point whose wrong guess costs a rebuild.
+it leads to. Put the recommended answer first and include "You choose" in every
+question.
 
 Triangles, texture size, UVs, file format, and axis are yours to decide, and so
 is how much the person knows: ask about neither.
 
 Put the answers into `answers` and the items, then run `brief` again. A value the
-user left to "You choose" stays `assumed`.
+user left to "You choose" stays `assumed`. Before the build, say in one line what
+you decided without asking, so the user can correct it.
 
 ## Step 6 -- "I Decided These for You"
 

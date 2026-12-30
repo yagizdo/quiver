@@ -16,7 +16,7 @@ questions:
 | # | Request | Route | First step | Questions |
 |---|---------|-------|------------|-----------|
 | 1 | "make me something cool for my game" | make | asks what it is | 2 or 3 |
-| 2 | "I need a treasure chest, it should open" | make | writes the list | 0 or 1 |
+| 2 | "I need a treasure chest, it should open" | make | writes the list | 1 to 3 |
 | 3 | "can you make a realistic portrait of my grandfather from this photo" (no photo attached) | copy | says the limit first and asks for the photo; builds nothing | 0 |
 | 4 | "my model looks weird in Unity, some parts are invisible" | change | reads the model, or asks for the file | at most 2 |
 | 5 | "a small Egyptian courtyard, like a toy, for my website" | make | writes the list | 0 or 1 |
@@ -27,7 +27,7 @@ questions:
 | 10 | "LOD1-3 for the selected hero props, 50/25/12%, UE5, preserve UV seams, UCX hulls under 32 verts" | change | reads the meshes; says once that Nanite meshes use no LODs | 0 |
 
 An ask for a missing attachment and the yes of row 9 are not counted as
-questions.
+questions. All questions of a run come in one call, each with "You choose".
 
 Other cases:
 
