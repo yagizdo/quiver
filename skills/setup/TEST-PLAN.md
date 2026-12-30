@@ -6,7 +6,7 @@
 
 **Expected behavior:**
 1. The skill reads the instruction files and manifest, prints what it found in at most three lines, and asks only what they do not answer.
-2. Round one asks about commits, push, and language. Round two asks which checks must pass and which changes a review must report.
+2. Round one asks about commits, push, language, and whether Opus reviews risky changes. Round two asks which checks must pass and which changes a review must report.
 3. Each chosen check runs once. A failing one is left out unless the user says to record it.
 4. The exact text per file is shown, marked as going into git or staying on this computer. Nothing is written before "Write it".
 5. Personal answers land in `CLAUDE.local.md`, which is added to `.git/info/exclude`. Team facts land in `CLAUDE.md` or `AGENTS.md`, review rules in `REVIEW.md`.
@@ -24,6 +24,7 @@
 - [ ] "Cancel": `git status --short` shows no change.
 - [ ] Outside git: no review rules question, no exclude entry.
 - [ ] "Ask each time" for commits: the question and the recorded line both say that `/work` commits finished tasks without asking.
+- [ ] A second run after `/quiver:review` recorded a model answer asks it again, names it as current, and changing it replaces that line.
 
 **Known gotchas:**
 - A general instruction to ask before a commit can still win over the recorded line; the line names itself as the replacement.

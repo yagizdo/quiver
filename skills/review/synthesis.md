@@ -122,7 +122,7 @@ Read by `skills/review/SKILL.md` Step 3 in both modes, and the step numbers here
 One paragraph: what the PR does, overall risk, top-line recommendation.
 
 ## Agents Dispatched
-{list each dispatched agent and its verdict}
+{list each dispatched agent and its verdict; write "(Opus)" after the name of an agent that ran on Opus}
 {In fast mode: note that this was a fast review with 5 core agents. Do NOT list every skipped deep-mode agent -- only note agents skipped within the active set due to file-type gates.}
 {In deep mode: list all discovered agents including those skipped with reasons, same as current behavior.}
 

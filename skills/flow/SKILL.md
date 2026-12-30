@@ -105,6 +105,8 @@ Then print one line as "Name the work" says, and go by `stage:` -- `build` is St
    - **Branch,** when the current branch is not `<default branch>`, `main`, `master`, `develop`, or `trunk` and has commits no merged pull request covers: a new branch from `<default branch>`, or continue on this one. The answer goes to `branch:`.
    - **Checks,** when an acceptance criterion costs money, needs a device, or changes something outside the project: which of them may run, each with its cost or effect. One without a yes is recorded as not checked.
 
+   - **Review model,** when the planned work is risky by `skills/review/SKILL.md` Step 1.95 and no answer is recorded: ask that step's question here, whatever model this session runs on, because the review later runs while the user may be away. Record the answer as that step says and in the handoff's `## Decisions`. A call holds at most four questions: when this would be the fifth, ask it in a second call right after.
+
    On "Something is missing", take the answer in, show what changed, and ask again; an answer given beside it stands and is not asked again. When the commit answer came from the journal, the list above the question shows it.
 6. **Save.** The plan as `skills/plan/SKILL.md` Step 8 Part A says, with `status: active` in its frontmatter; the handoff with `stage: build`; and the journal's current state. Write a new commit answer to the journal's decisions as one that outlives this work, and the answer that holds, whatever its source, to the handoff's `## Decisions`. When the next command names the model and the effort this session runs on and there is room (`# Room Left`), go to Step 4 without asking. Otherwise print the next command (`# Next Command`) and stop.
 

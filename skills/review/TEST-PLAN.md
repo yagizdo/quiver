@@ -68,6 +68,12 @@
 - [ ] A branch review (Mode 2) without `--run-checks` passes `execution: off` to every check, and no check runs a test or a script; the same review with `--run-checks` passes `execution: allowed`. A review of uncommitted changes (Mode 3) passes `execution: allowed` without the flag.
 - [ ] With `agents/review/finding-verifier.md` removed from the plugin, the review prints one plain line saying the findings could not be checked, every finding carries `Verification: unverified -- <reason>`, and the run completes.
 - [ ] After the run, `git branch --list 'worktree-agent-*'` and `git worktree list` show nothing the checks left behind, and `git status` matches what it showed before the review.
+- [ ] On a Sonnet session, a risky change with a recorded yes runs `logic-reviewer` and `security-audit` on Opus and every other agent on the session's model; the report writes "(Opus)" after those two.
+- [ ] The same change with a recorded no asks nothing and runs no agent on Opus.
+- [ ] With no answer, a review the user started asks the question once and writes the `Reviews of risky changes` line to `CLAUDE.local.md`.
+- [ ] With no answer, a review another skill started asks nothing, runs on the session's model, and prints one line naming `/quiver:setup`.
+- [ ] A large change that touches nothing on the risky list gets no question and no line, and so does a risky change on an Opus session.
+- [ ] A refused question (a `-p` run) records nothing, prints one line, and the review goes on.
 
 **Known gotchas:**
 - Step 1.8 reads constraints from `--plan` alone. It used to take the newest plan in `.claude/plans/`, and on 2026-10-03 that bound a branch to the plan of another open branch, whose rule against editing `/plan` and `/brainstorm` would have reported that branch's two correct edits as violations. A plan file carries no branch, so no rule over the directory can tell the two apart; `/work` and `/quiver:ship` print the review command with `--plan` instead.
