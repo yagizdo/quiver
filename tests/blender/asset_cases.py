@@ -7,6 +7,7 @@ way the command does: one new background Blender per step.
 import copy
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -98,6 +99,7 @@ def run_case(name: str, build: Callable[[], None] | None, brief: dict | None,
              steps: list[Step]) -> bool:
     """Runs the steps in order in one temporary work folder and prints PASS or FAIL."""
     errors = []
+    environment = dict(os.environ)  # a case can make up a home folder
     try:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         with tempfile.TemporaryDirectory() as folder:
@@ -113,6 +115,9 @@ def run_case(name: str, build: Callable[[], None] | None, brief: dict | None,
                     break
     except Exception:
         errors = traceback.format_exc().strip().splitlines()
+    finally:
+        os.environ.clear()
+        os.environ.update(environment)
     print(f"{'FAIL' if errors else 'PASS'}: {name}")
     for line in errors:
         print(f"    {line}")
@@ -620,6 +625,316 @@ def checked(build: Callable[[], None], brief: dict, expect: dict[str, str],
     return build, brief, [Step(["check"], expect=expect, after=after)]
 
 
+# --- final ---------------------------------------------------------------------------
+
+def judged() -> dict:
+    """A cube with one requirement of each kind that needs an answer, and one for the user."""
+    brief = copy.deepcopy(CUBE)
+    for name, check, more in (("R2", "picture", {"view": "main"}), ("R3", "facts", {}), ("R4", "user", {})):
+        brief["items"].append({"id": name, "kind": "assumed", "source": "R1", "need": f"Need {name}",
+                               "check": check, "pass": f"Question {name}?", **more})
+    return brief
+
+
+SEEN = {"id": "R2", "picture": "1_main.png", "seen": "a grey cube", "verdict": "met"}
+QUOTED = {"id": "R3", "fact": "Cube size_m 1.0, 1.0, 1.0", "verdict": "not met"}
+
+
+def answers(*given: dict, number: int = 1, other: list[str] | None = None) -> Callable[[Path], None]:
+    def before(work: Path) -> None:
+        content = {"answers": list(given), **({"other": other} if other else {})}
+        (work / "rounds" / str(number) / "answers.json").write_text(json.dumps(content), encoding="utf-8")
+    return before
+
+
+def unchecked_round(work: Path) -> None:
+    (work / "rounds" / "1").mkdir(parents=True)
+    shutil.copyfile(work / "asset.blend", work / "rounds" / "1" / "asset.blend")
+
+
+def delivered(work: Path, name: str = "report.json"):
+    text = (work / "deliver" / name).read_text(encoding="utf-8")
+    return json.loads(text) if name.endswith(".json") else text
+
+
+def files_in(work: Path) -> list[str]:
+    return sorted(p.name for p in (work / "deliver").iterdir())
+
+
+def missing_named(*wanted: str) -> Callable[[Path], None]:
+    def after(work: Path) -> None:
+        got = [line["value"] for line in delivered(work)["results"] if line["check"] == "evidence"]
+        assert got == list(wanted), f"missing {got}, expected {list(wanted)}"
+    return after
+
+
+def change_round(work: Path) -> None:
+    path = str(work / "rounds" / "1" / "asset.blend")
+    bpy.ops.wm.open_mainfile(filepath=path)
+    bpy.data.objects["Cube"].location.x += 0.01
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+
+
+FINAL = ["final", "--round", "1"]
+
+REFUSALS = [
+    Step(FINAL, exit=3, expect={"evidence": "problem"}, before=unchecked_round,
+         after=missing_named("check", "R2", "R3")),
+    Step(["check"]),
+    Step(FINAL, exit=3, expect={"evidence": "problem"}, after=missing_named("R2", "R3")),
+    Step(FINAL, exit=3, expect={"evidence": "problem"}, before=answers({**SEEN, "picture": "9_side.png"}, QUOTED),
+         after=missing_named("R2")),
+    Step(FINAL, exit=3, expect={"evidence": "problem"}, before=answers(SEEN, {**QUOTED, "fact": ""}),
+         after=missing_named("R3")),
+    Step(FINAL, exit=3, expect={"evidence": "problem"},
+         before=lambda work: (answers(SEEN, QUOTED)(work), change_round(work)), after=missing_named("check")),
+]
+
+
+def made_up_home(work: Path) -> None:
+    """The work folder becomes the home folder, so that no delivered file may hold its path."""
+    os.environ.update(HOME=str(work), USERPROFILE=str(work), USER="madeupperson", LOGNAME="madeupperson")
+
+
+def textured_with_preview(work: Path) -> None:
+    """A bevelled cube with a picture beside the .blend, a figure in Preview, and private paths."""
+    made_up_home(work)
+    bpy.ops.wm.open_mainfile(filepath=str(work / "asset.blend"))
+    obj = bpy.data.objects["Cube"]
+    made = bpy.data.images.new("Temporary", 4, 4)
+    made.filepath_raw, made.file_format = str(work / "textures" / "wood.png"), "PNG"
+    made.save()
+    bpy.data.images.remove(made)
+    material(obj, "sRGB", path="//textures/wood.png")
+    bevel = obj.modifiers.new("Bevel", "BEVEL")
+    bevel.width = 0.01
+    preview = bpy.data.collections.new("Preview")
+    bpy.context.scene.collection.children.link(preview)
+    box("Figure", (0.4, 0.3, 1.75), (1.6, 0.5, 0.875), collection=preview)
+    bpy.context.scene.render.filepath = str(work / "renders" / "a-long-folder-name" / "out")
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / "asset.blend"))
+    shutil.copyfile(work / "asset.blend", work / "first.blend")
+
+
+def everything_delivered(work: Path) -> None:
+    assert files_in(work) == ["report.json", "report.md", "thing.blend", "thing.glb", "thing.png"], files_in(work)
+    text = delivered(work, "report.md")
+    for wanted in ("| R1 | A thing | met |", "| R2 | Need R2 | met |", "| R3 | Need R3 | not met |",
+                   "| R4 | Need R4 | only you can judge |", "## Assumed", "## Problems and warnings",
+                   "a dent on the left", "## Not checked", "## Technical", "| Cube |"):
+        assert wanted in text, f"{wanted!r} is not in report.md:\n{text}"
+    for path in (work / "deliver").iterdir():
+        assert str(work).encode() not in path.read_bytes(), f"{path.name} holds the made-up home folder"
+    for name in ("asset.blend", "rounds/1/asset.blend"):
+        assert (work / name).read_bytes() == (work / "first.blend").read_bytes(), f"{name} was written over"
+    bpy.ops.wm.open_mainfile(filepath=str(work / "deliver" / "thing.blend"))
+    assert [m.type for m in bpy.data.objects["Cube"].modifiers] == ["BEVEL"]
+    assert "Figure" in bpy.data.collections["Preview"].all_objects
+    assert bpy.data.images["Wood"].packed_file is not None
+    assert bpy.context.scene.render.filepath == "//", bpy.context.scene.render.filepath
+    real = os.path.expanduser("~")
+    # A copy without compression, because a byte search finds nothing in a compressed file.
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / "plain.blend"), copy=True, compress=False)
+    assert b"a-long-folder-name" not in (work / "plain.blend").read_bytes(), "the old render path is left over"
+    assert real == str(work), real
+
+
+def newer_asset(work: Path) -> None:
+    changed(move("Cube", x=0.05))(work)
+
+
+def private_left(work: Path) -> None:
+    made_up_home(work)
+    bpy.ops.wm.open_mainfile(filepath=str(work / "asset.blend"))
+    bpy.context.scene["made_by"] = str(work / "notes.txt")
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / "asset.blend"))
+
+
+def private_render_path() -> None:
+    """Compressed or not, a render output path in the home folder is found."""
+    script = load_script()
+    box("Cube", (1, 1, 1), (0, 0, 0.5))
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder).resolve()
+        made_up_home(work)
+        for compress in (True, False):
+            bpy.context.scene.render.filepath = str(work / "renders") + "/"
+            path = work / f"{compress}.blend"
+            bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=compress, copy=True)
+            assert (str(work).encode() in path.read_bytes()) != compress
+            bpy.ops.wm.open_mainfile(filepath=str(path))
+            copied = work / f"copy-{compress}.blend"
+            script.save_copy(copied)
+            lines = script.private_lines({"thing.blend": copied})
+            assert [line["state"] for line in lines] == ["problem"], lines
+
+
+def no_export(work: Path) -> None:
+    assert files_in(work) == ["report.json", "report.md", "thing.blend", "thing.png"], files_in(work)
+
+
+def accepted(work: Path) -> None:
+    text = delivered(work, "report.md")
+    for wanted in ("no time left", "R2", "R3", "| R2 | Need R2 | cannot tell |"):
+        assert wanted in text, f"{wanted!r} is not in report.md:\n{text}"
+
+
+def accepted_unchecked(work: Path) -> None:
+    text = delivered(work, "report.md")
+    assert "| R1 | A thing | cannot tell |" in text and "| Cube |" in text, text
+
+
+def exported(name: str) -> Callable[[Path], None]:
+    def after(work: Path) -> None:
+        assert name in files_in(work), files_in(work)
+    return after
+
+
+def export_as(name: str | None, use: str = "game") -> dict:
+    return {**CUBE, "export": name, "use": use}
+
+
+def other_format(name: str, use: str = "game", build: Callable[[], None] | None = None) -> tuple:
+    return (build or cube(), export_as(name, use),
+            [Step(["check"]), Step(FINAL, expect={}, before=made_up_home, after=exported(name))])
+
+
+def copies_on_corners() -> None:
+    """A cube with a small cube on each corner, made by geometry nodes as instances."""
+    cube()()
+    tree = bpy.data.node_groups.new("Corners", "GeometryNodeTree")
+    for side in ("INPUT", "OUTPUT"):
+        tree.interface.new_socket("Geometry", in_out=side, socket_type="NodeSocketGeometry")
+    nodes, link = tree.nodes, tree.links.new
+    start, end = nodes.new("NodeGroupInput"), nodes.new("NodeGroupOutput")
+    place, small = nodes.new("GeometryNodeInstanceOnPoints"), nodes.new("GeometryNodeMeshCube")
+    join = nodes.new("GeometryNodeJoinGeometry")
+    small.inputs["Size"].default_value = (0.2, 0.2, 0.2)
+    link(start.outputs[0], place.inputs["Points"])
+    link(small.outputs["Mesh"], place.inputs["Instance"])
+    link(place.outputs[0], join.inputs[0])
+    link(start.outputs[0], join.inputs[0])
+    link(join.outputs[0], end.inputs[0])
+    bpy.data.objects["Cube"].modifiers.new("Corners", "NODES").node_group = tree
+
+
+def instanced_table(name: str) -> tuple:
+    return (instanced_legs, {**TABLE, "export": name},
+            [Step(["check"]), Step(FINAL, expect={}, after=exported(name))])
+
+
+FINAL_CASES = [
+    ("final-no-brief", cube(), None,
+     [Step(FINAL, exit=3, expect={"fields": "problem"}, before=unchecked_round)]),
+    ("final-refusals", cube(), judged(), REFUSALS),
+    ("final-all", cube(), judged(), [
+        Step(["check"], before=textured_with_preview),
+        Step(FINAL, expect={}, before=answers(SEEN, QUOTED, other=["a dent on the left"]),
+             after=everything_delivered),
+        Step(FINAL, expect={"latest": "warning"}, before=newer_asset),
+    ]),
+    ("final-earlier-round", cube(), CUBE, [
+        Step(["check"]),
+        Step(["check"], before=changed(move("Cube", x=0.01))),
+        Step(FINAL, expect={}, after=exported("thing.glb")),
+    ]),
+    ("final-no-export", cube(), export_as(None, "picture"), [
+        Step(["check"]), Step(FINAL, expect={}, after=no_export),
+    ]),
+    ("final-accept", cube(), judged(), [
+        Step(["check"]),
+        Step([*FINAL, "--accept", "no time left"], expect={"evidence": "warning"}, after=accepted),
+    ]),
+    ("final-accept-unchecked", cube(), CUBE, [
+        Step([*FINAL, "--accept", "no time left"], expect={"evidence": "warning"}, before=unchecked_round,
+             after=accepted_unchecked),
+    ]),
+    ("final-private-left", cube(), CUBE, [
+        Step(["check"], before=private_left), Step(FINAL, expect={"private": "problem"}),
+    ]),
+    ("final-private-render-path", private_render_path, None, []),
+    # The glTF exporter leaves out what geometry nodes make as instances.
+    ("final-export-loses-a-part", copies_on_corners, asset(part("Cube", 9)), [
+        Step(["check"], expect={}),
+        Step(FINAL, expect={"export": "problem"}),
+    ]),
+    ("final-stl", *other_format("thing.stl", "print")),
+    ("final-fbx", *other_format("thing.fbx")),
+    ("final-text-glb", *other_format("thing.glb", build=shown_text)),
+    ("final-instances-glb", *instanced_table("thing.glb")),
+    ("final-instances-stl", *instanced_table("thing.stl")),
+]
+
+
+# --- inspect, compare, and the state of an open file ---------------------------------
+
+def stranger(work: Path) -> None:
+    """A file with a script that runs on load, a driver that calls Python, and a lost picture."""
+    bpy.ops.wm.open_mainfile(filepath=str(work / "asset.blend"))
+    text = bpy.data.texts.new("startup.py")
+    text.write(f"open({str(work / 'ran')!r}, 'w')")
+    text.use_module = True
+    driven = bpy.data.objects["Cube"].driver_add("location", 0).driver
+    driven.expression = "len(__import__('os').sep)"
+    image = bpy.data.images.new("Lost", 4, 4)
+    image.source, image.filepath = "FILE", "//no-such-picture.png"
+    image.use_fake_user = True
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / "asset.blend"))
+
+
+def inspected(work: Path) -> None:
+    got = json.loads((work / "inspect" / "report.json").read_text(encoding="utf-8"))
+    assert got["scripts"] == ["startup.py"] and len(got["drivers"]) == 1, got
+    assert got["missing"] == ["//no-such-picture.png"] and got["libraries"] == [], got
+    assert {o["name"] for o in got["objects"]} >= {"Cube", "Camera", "Sun"}, got["objects"]
+    assert got["materials"] == [] and got["facts"]["totals"]["triangles"] == 12, got
+    assert not (work / "ran").exists(), "the script of the file was run"
+
+
+def two_states(change: Callable[[], None]) -> Callable[[Path], None]:
+    def before(work: Path) -> None:
+        script = load_script()
+        bpy.ops.wm.open_mainfile(filepath=str(work / "asset.blend"))
+        before_state = script.write_state(str(work / "a.json"))
+        assert set(before_state) >= {"file", "unsaved", "mode", "active", "selection", "frame", "scene",
+                                     "view_layer", "units", "camera", "render", "objects", "counts"}
+        change()
+        bpy.context.view_layer.update()
+        script.write_state(str(work / "b.json"))
+    return before
+
+
+def render_and_move() -> None:
+    bpy.data.objects["Top"].location.x += 0.1
+    bpy.data.objects.remove(bpy.data.objects["Leg.003"])
+    bpy.context.scene.render.resolution_x = 800
+    bpy.data.objects["Leg"].data.vertices[0].co.x += 0.01
+
+
+def told(work: Path) -> None:
+    results = json.loads((work / "compare" / "report.json").read_text(encoding="utf-8"))["results"]
+    says = {line["part"]: line["say"] for line in results if line["check"] == "objects"}
+    assert set(says) == {"Top", "Leg", "Leg.003"}, says
+    assert "place" in says["Top"] and "shape" in says["Leg"] and "removed" in says["Leg.003"], says
+    settings = [line["say"] for line in results if line["check"] == "settings"]
+    assert settings == ["render resolution_x was 1920 and is now 800."], settings
+
+
+COMPARE = ["compare", "--before", "{work}/a.json", "--after", "{work}/b.json"]
+
+OTHER_CASES = [
+    ("inspect-stranger", cube(), None, [
+        Step(["inspect"], expect={"scripts": "warning", "files": "problem"}, before=stranger, after=inspected),
+    ]),
+    ("compare-equal", table, None, [Step(COMPARE, expect={}, before=two_states(lambda: None))]),
+    ("compare-changed", table, None, [
+        Step(COMPARE, expect={"objects": "warning", "settings": "warning", "counts": "warning"},
+             before=two_states(render_and_move), after=told),
+    ]),
+    ("compare-unreadable", None, None, [Step(COMPARE, exit=3, expect={"states": "problem"})]),
+]
+
+
 CHECK_CASES = [
     ("check-clean-table", *checked(table_with_preview, TABLE, {}, table_report)),
     ("check-buried-object", *checked(two_balls, BALLS, {"buried": "problem", "hidden": "problem"},
@@ -695,6 +1010,8 @@ CASES = [
      [Step(["brief"], expect={"coverage": "warning"}, after=listed("brass, corners"))]),
     ("brief-missing", None, None, refused("fields")),
     *CHECK_CASES,
+    *FINAL_CASES,
+    *OTHER_CASES,
 ]
 
 

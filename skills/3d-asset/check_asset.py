@@ -3,12 +3,19 @@
     blender --background ... --python check_asset.py -- brief --dir <work folder>
     blender --background ... file.blend --python check_asset.py -- check --dir <work folder>
                                                              [--stage blockout]
+    blender --background ... <work folder>/rounds/<n>/asset.blend --python check_asset.py --
+                                     final --dir <work folder> --round <n> [--accept "<reason>"]
+    blender --background ... any.blend --python check_asset.py -- inspect --out <folder>
+    blender --background ... --python check_asset.py -- compare --before a.json --after b.json --out <folder>
+
+write_state(path) is the one function for the Blender window the user has open: it only reads.
 
 Exit 0: ran, read the result file. Exit 3: refused, the last lines say what is missing.
 Exit 1: the script itself failed.
 """
 
 import argparse
+import getpass
 import hashlib
 import itertools
 import json
@@ -17,6 +24,7 @@ import random
 import re
 import shutil
 import sys
+import tempfile
 import unicodedata
 from array import array
 from datetime import datetime
@@ -68,6 +76,11 @@ GREY_WORLD = (0.3, 0.3, 0.3, 1)  # no source: the surroundings added with that l
 BRIGHT = 0.98  # red and green above this counts as almost white
 BRIGHT_SHARE_WARNING = 0.01  # measured: 2.11% in a scene that was too bright, 0.02% after the fix
 ROUNDS = 3  # no source: after this many rounds with problems left, repairing stops
+VERDICTS = ("met", "not met", "cannot tell")  # the command's answers format
+EXPORT_SIZE_TOLERANCE = 0.01  # no source: share by which the size of an export may differ
+PATH_BUFFER = 1023  # Blender's longest path: writing this many first leaves nothing of an old one
+SHORTEST_NAME = 3  # no source: a shorter user name matches bytes by chance
+HASH_BELOW = 200_000  # no source: above this many points, a change of shape is not looked for
 STATES = ("not run", "pass", "warning", "problem")  # from the least to the most serious
 MODIFIER_VALUES = {  # the settings an artist asks about first, by modifier type
     "ARRAY": ("count",), "BEVEL": ("width", "segments"), "BOOLEAN": ("operation", "object"),
@@ -303,6 +316,8 @@ def read_mesh(obj, matrix) -> dict | None:
                 for index in set.intersection(*(member[v] for v in face.vertices)):
                     groups.setdefault(names[index], set()).add(face.index)
         materials = [slot.material for slot in obj.material_slots] + list(mesh.materials)
+        slots = [slot.material for slot in obj.material_slots] or list(mesh.materials)
+        used = [slots[i] for i in {p.material_index for p in mesh.polygons} if i < len(slots)]
         return {
             "verts": [matrix @ v.co for v in mesh.vertices],
             "edges": [tuple(e.vertices) for e in mesh.edges],
@@ -310,6 +325,7 @@ def read_mesh(obj, matrix) -> dict | None:
             "tris": [(tuple(t.vertices)[::step], t.polygon_index) for t in mesh.loop_triangles],
             "groups": groups,
             "materials": list(dict.fromkeys(m.original for m in materials if m)),
+            "used": [m.original for m in used if m],  # the ones some face wears
             "uv_maps": len(mesh.uv_layers),
         }
     finally:
@@ -367,11 +383,13 @@ def collect(scene) -> dict:
             grouped = {base_name(g) for g, faces in mesh["groups"].items() if face in faces}
             data["tri_parts"].append({key} | grouped)
         data["objects"].append({
-            "name": original.name, "key": key, "object": original, "matrix": instance.matrix_world.copy(),
+            "name": original.name, "key": key, "object": original, "owner": owner,
+            "matrix": instance.matrix_world.copy(),
             "verts": range(start, len(data["verts"])), "tris": range(first, len(data["tris"])),
             "edges": [tuple(start + v for v in edge) for edge in mesh["edges"]],
             "faces": [tuple(start + v for v in face) for face in mesh["faces"]],
-            "groups": mesh["groups"], "materials": mesh["materials"], "uv_maps": mesh["uv_maps"],
+            "groups": mesh["groups"], "materials": mesh["materials"], "used": mesh["used"],
+            "uv_maps": mesh["uv_maps"],
         })
 
     data["tree"] = BVHTree.FromPolygons(data["verts"], data["tris"], all_triangles=True)
@@ -792,6 +810,12 @@ def plain(value):
     return [plain(v) for v in value]
 
 
+def modifier_values(modifier) -> dict:
+    return {"name": modifier.name, "type": modifier.type,
+            **{key: plain(getattr(modifier, key)) for key in MODIFIER_VALUES.get(modifier.type, ())
+               if hasattr(modifier, key)}}
+
+
 def facts(data: dict, unit: float) -> dict:
     """Numbers about the asset that are reported and never judged."""
     objects = {}
@@ -812,10 +836,7 @@ def facts(data: dict, unit: float) -> dict:
                 "tri_faces": corners.count(3),
                 "quads": corners.count(4),
                 "ngons": sum(n > 4 for n in corners),
-                "modifiers": [{"name": m.name, "type": m.type,
-                               **{key: plain(getattr(m, key)) for key in MODIFIER_VALUES.get(m.type, ())
-                                  if hasattr(m, key)}}
-                              for m in record["object"].modifiers],
+                "modifiers": [modifier_values(m) for m in record["object"].modifiers],
                 "scale": plain(matrix.to_scale()),
                 "origin_m": plain(matrix.translation * unit),
                 "materials": [m.name for m in record["materials"]],
@@ -1115,15 +1136,538 @@ def run_check(work: Path, stage: str | None) -> int:
     return 0
 
 
+# --- final ---------------------------------------------------------------------------
+
+def overwrite(owner, key: str, path) -> None:
+    """Sets a path so that nothing of the old one stays: Blender keeps the bytes behind a shorter one."""
+    filler = "/" * PATH_BUFFER
+    setattr(owner, key, filler.encode() if isinstance(path, bytes) else filler)
+    setattr(owner, key, path)
+
+
+def make_portable(work: Path) -> None:
+    """Packs the pictures into the open file and takes the folders of this computer out of it.
+
+    In memory only. A round holds a copy of asset.blend two folders further down, so a path
+    relative to the work folder is followed from there.
+    """
+    for image in bpy.data.images:
+        if image.source not in ("FILE", "TILED"):
+            continue
+        if not image.packed_file:
+            if image.filepath.startswith("//") and is_missing(image):
+                image.filepath = str(work / image.filepath[2:])
+            if is_missing(image):
+                continue
+            image.pack()
+        for packed in image.packed_files:
+            overwrite(packed, "filepath", "//" + bpy.path.basename(packed.filepath))
+        overwrite(image, "filepath_raw", "//" + bpy.path.basename(image.filepath_raw))
+    for screen in bpy.data.screens:
+        for space in (space for area in screen.areas for space in area.spaces):
+            if space.type == "FILE_BROWSER" and space.params:
+                overwrite(space.params, "directory", b"//")
+    for scene in bpy.data.scenes:
+        overwrite(scene.render, "filepath", "//")
+
+
+def save_copy(path: Path, compress: bool = False) -> None:
+    """The open file as it is in memory, saved to another place."""
+    bpy.ops.wm.save_as_mainfile(filepath=str(path), copy=True, compress=compress, relative_remap=False)
+
+
+def copy_picture(source: Path, target: Path) -> None:
+    """Copies a PNG without its text notes: Blender writes the path of the .blend into one."""
+    data = source.read_bytes()
+    kept, start = [data[:8]], 8
+    while start < len(data):
+        end = start + 12 + int.from_bytes(data[start:start + 4], "big")
+        if data[start + 4:start + 8] not in (b"tEXt", b"zTXt", b"iTXt"):
+            kept.append(data[start:end])
+        start = end
+    target.write_bytes(b"".join(kept))
+
+
+def holds_private(path: Path) -> bool:
+    data = path.read_bytes()
+    home, user = str(Path.home()), getpass.getuser()
+    if len(home) > 1 and any(form.encode() in data for form in (home, home.replace("\\", "/"))):
+        return True
+    alone = rb"(?<![A-Za-z])" + re.escape(user.encode()) + rb"(?![A-Za-z])"
+    return len(user) >= SHORTEST_NAME and re.search(alone, data) is not None
+
+
+def private_lines(files: dict[str, Path]) -> list[dict]:
+    """Searches the files, named as the user will know them. A .blend has to be uncompressed."""
+    lines = [result("private", "problem", f"{name} holds your home folder path or your user name, so "
+                    "look before you share it.", value=name)
+             for name, path in files.items() if holds_private(path)]
+    return lines or [result("private", "pass", "")]
+
+
+def has_picture(material) -> bool:
+    return any(node.type == "TEX_IMAGE" and node.image and any(out.is_linked for out in node.outputs)
+               for tree in (node_trees(material.node_tree) if material.node_tree else ())
+               for node in tree.nodes)
+
+
+def summary(data: dict, unit: float) -> tuple:
+    """What has to be the same in the export: size in metres, triangles, materials, pictures."""
+    points = points_of(data, range(len(data["tris"])))
+    low, high = bounds(points) if points else (Vector(), Vector())
+    used = dict.fromkeys(m for record in data["objects"] for m in record["used"])
+    return ((high - low) * unit, len(data["tris"]), {m.name for m in used},
+            {m.name for m in used if has_picture(m)})
+
+
+def select_asset(data: dict) -> None:
+    """Selects what belongs to the asset, so that Preview stays out of the export."""
+    preview = bpy.data.collections.get(PREVIEW_NAME)
+    preview = set(preview.all_objects) if preview else set()
+    wanted = {o for record in data["objects"] for o in (record["object"], record["owner"])}
+    wanted |= {o for o in bpy.context.scene.objects
+               if o.type in ("ARMATURE", "EMPTY") and not o.hide_render and o not in preview}
+    for obj in bpy.context.view_layer.objects:
+        if obj in wanted:
+            obj.hide_select = obj.hide_viewport = False
+            obj.hide_set(False)
+        obj.select_set(obj in wanted)
+
+
+def export_asset(path: Path, unit: float) -> None:
+    if path.suffix.lower() == ".glb":
+        bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True,
+                                  export_apply=True)
+    elif path.suffix.lower() == ".stl":  # an STL has no unit, and slicers read millimetres
+        bpy.ops.wm.stl_export(filepath=str(path), export_selected_objects=True,
+                              global_scale=1000 * unit, apply_modifiers=True)
+    else:
+        bpy.ops.export_scene.fbx(filepath=str(path), use_selection=True, path_mode="COPY",
+                                 embed_textures=True, object_types={"MESH", "ARMATURE", "EMPTY", "OTHER"})
+
+
+def open_export(path: Path) -> None:
+    """Empties Blender and reads the export into it."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if path.suffix.lower() == ".glb":
+        bpy.ops.import_scene.gltf(filepath=str(path))
+    elif path.suffix.lower() == ".stl":
+        bpy.ops.wm.stl_import(filepath=str(path), global_scale=0.001)
+    else:
+        bpy.ops.import_scene.fbx(filepath=str(path))
+
+
+def compare_export(wanted: tuple, path: Path) -> list[dict]:
+    open_export(path)
+    scene = bpy.context.scene
+    data = collect(scene)
+    (size, triangles, materials, pictured), got = wanted, summary(data, scene.unit_settings.scale_length)
+    wrong = []
+    if any(abs(a - b) > EXPORT_SIZE_TOLERANCE * a + 1e-6 for a, b in zip(size, got[0])):
+        was, now = (" x ".join(f"{v:.3f}" for v in s) for s in (size, got[0]))
+        wrong.append(f"The export is {now} m and the model is {was} m.")
+    if got[1] != triangles:
+        wrong.append(f"The export has {got[1]:,} triangles and the model {triangles:,}, so something "
+                     "was lost or added.")
+    if path.suffix.lower() != ".stl":  # an STL holds shape only
+        for lost, what in ((materials - got[2], "Materials"), (pictured - got[3], "The pictures of")):
+            if lost:
+                wrong.append(f"{what} missing from the export: {', '.join(sorted(lost))}.")
+        gone = [image.name for image in bpy.data.images if is_missing(image)]
+        if gone:
+            wrong.append(f"Picture files are missing from the export: {', '.join(gone)}.")
+    return [result("export", "problem", say) for say in wrong] or [result("export", "pass", "")]
+
+
+def export_lines(data: dict, unit: float, target: Path) -> list[dict]:
+    """Writes the export and opens it again. Afterwards Blender holds the export, not the asset."""
+    wanted = summary(data, unit)
+    # The FBX exporter writes the paths of the open file and of the export into the export, so
+    # both are in a temporary folder. shortcut: on Windows that is under the user name, and
+    # "private" then reports the FBX.
+    with tempfile.TemporaryDirectory() as folder:
+        made = Path(folder).resolve() / target.name
+        try:
+            select_asset(data)
+            bpy.ops.wm.save_as_mainfile(filepath=str(made.with_name("export.blend")), relative_remap=False)
+            export_asset(made, unit)
+            shutil.copyfile(made, target)
+            return compare_export(wanted, made)
+        except Exception as error:
+            return [result("export", "problem", f"The export failed: {type(error).__name__}: {error}")]
+
+
+def load_answers(folder: Path) -> tuple[dict, list[str]]:
+    """answers.json as id -> answer, and the other things seen in the pictures."""
+    try:
+        content = json.loads((folder / "answers.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}, []
+    if not isinstance(content, dict):
+        return {}, []
+    given = entries(content, "answers")
+    other = [text for holder in (content, *given) if isinstance(holder.get("other"), list)
+             for text in holder["other"] if is_text(text)]
+    return {a["id"]: a for a in given if is_text(a.get("id"))}, other
+
+
+def answer_fault(item: dict, answer: dict | None, pictures: list[str]) -> str:
+    """Why this answer does not count, or nothing."""
+    name = item["id"]
+    if answer is None or answer.get("verdict") not in VERDICTS:
+        return f"{name} has no answer with a verdict in answers.json."
+    if "picture" in answer and answer["picture"] not in pictures:
+        return f"{name} names the picture {answer['picture']}, which is not one of this round."
+    key = "fact" if item["check"] == "facts" else "picture"
+    return "" if is_text(answer.get(key)) else f'The answer for {name} needs "{key}".'
+
+
+def judgement(item: dict, lines: list[dict], answers: dict) -> str:
+    check = item["check"]
+    if check == "user":
+        return "only you can judge"
+    if check in ("picture", "facts"):
+        return answers[item["id"]]["verdict"] if item["id"] in answers else "cannot tell"
+    states = {line["state"] for line in lines if line["check"] == check}
+    if "problem" in states or (check == "triangles" and "warning" in states):
+        return "not met"
+    return "met" if states == {"pass"} else "cannot tell"
+
+
+def cell(value) -> str:
+    return " ".join(str(value).split()).replace("|", "\\|")
+
+
+def row(*values) -> str:
+    return f"| {' | '.join(cell(v) for v in values)} |"
+
+
+def report_text(brief: dict, number: int, lines: list[dict], answers: dict, other: list[str],
+                numbers: dict) -> str:
+    text = [f"# {brief['name']}", "", f"Round {number}.", "", "## Requirements", "",
+            row("Id", "Requirement", "Result", "Seen"), row(*["---"] * 4)]
+    for item in brief["items"]:
+        answer = answers.get(item["id"], {})
+        seen = ", ".join(str(answer[key]) for key in ("seen", "fact", "picture") if answer.get(key))
+        text.append(row(item["id"], item["need"], judgement(item, lines, answers), seen))
+    wrong = [f"- {cell(line['say'])}" for line in lines if line["state"] in ("problem", "warning")]
+    wrong += [f"- Seen in a picture: {cell(t)}" for t in other]
+    for title, listed in (
+            ("Assumed", [f"- {item['id']}: {cell(item['need'])}" for item in brief["items"]
+                         if item["kind"] != "said"]),
+            ("Problems and warnings", wrong),
+            ("Not checked", [f"- {line['check']}: {cell(line['say'])}" for line in lines
+                             if line["state"] == "not run"])):
+        text += ["", f"## {title}", "", *(listed or ["Nothing."])]
+    totals = numbers["totals"]
+    text += ["", "## Technical", "", f"Blender {numbers['blender']}, unit scale {numbers['unit_scale']}, "
+             f"{totals['objects']} objects, {totals['triangles']} triangles.", "",
+             row("Object", "Instances", "Triangles", "Tri / quad / n-gon faces", "Size m", "Origin m",
+                 "Scale", "Modifiers", "Materials", "UV maps"), row(*["---"] * 10)]
+    for name, o in numbers["objects"].items():
+        modifiers = "; ".join(" ".join([m["type"], *(f"{k}={v}" for k, v in m.items()
+                                                     if k not in ("name", "type"))])
+                              for m in o["modifiers"])
+        text.append(row(name, o["instances"], o["triangles"],
+                        f"{o['tri_faces']} / {o['quads']} / {o['ngons']}", o["size_m"], o["origin_m"],
+                        o["scale"], modifiers or "none", ", ".join(o["materials"]) or "none", o["uv_maps"]))
+    return "\n".join(text) + "\n"
+
+
+def run_final(work: Path, number: int, accept: str) -> int:
+    work = work.resolve()
+    deliver, folder = work / "deliver", work / "rounds" / str(number)
+    blend = folder / "asset.blend"
+
+    def refuse(lines: list[dict], next_step: str) -> int:
+        deliver.mkdir(parents=True, exist_ok=True)
+        report(lines, deliver / "report.json", next_step)
+        return EXIT_REFUSED
+
+    try:
+        brief = load_brief(work)
+        refusals = field_problems(brief) + part_problems(brief)
+    except (OSError, ValueError) as error:
+        refusals = [result("fields", "problem", f"brief.json cannot be read: {error}")]
+    if refusals:
+        return refuse(refusals, "fix brief.json, run brief, then check, then final.")
+    if not (blend.is_file() and bpy.data.filepath and blend.samefile(bpy.data.filepath)):
+        return refuse([result("evidence", "problem", f"There is no rounds/{number}/asset.blend, or it is "
+                              "not the file that was opened.", value="check")], "run check, then final.")
+
+    record = load_record(work)
+    entry = next((e for e in reversed(numbered(record)) if e["round"] == number), None)
+    blend_hash = file_hash(blend)
+    missing = []  # (what, why)
+    if entry is None:
+        missing.append(("check", f"Round {number} has no check run."))
+    elif entry["blend_hash"] != blend_hash:
+        missing.append(("check", f"rounds/{number}/asset.blend was changed after its check run."))
+    elif entry["brief_hash"] != file_hash(work / "brief.json"):
+        missing.append(("check", f"brief.json was changed after the check run of round {number}."))
+    stale = bool(missing)  # the measurements on file are not about this .blend and this brief
+    answers, other = load_answers(folder)
+    pictures = entry["pictures"] if entry else []
+    for item in brief["items"]:
+        if item["check"] in ("picture", "facts"):
+            fault = answer_fault(item, answers.get(item["id"]), pictures)
+            if fault:
+                missing.append((item["id"], fault))
+                answers.pop(item["id"], None)
+    accept = accept.strip()
+    if missing and not accept:
+        return refuse([result("evidence", "problem", why, value=what) for what, why in missing],
+                      "write the missing answers or run check again, then run final.")
+
+    lines = []
+    if not stale:
+        lines = json.loads((folder / "report.json").read_text(encoding="utf-8"))["results"]
+    if missing:
+        lines.append(result("evidence", "warning", f"Handed over without full evidence, because: {accept}. "
+                            f"Missing: {', '.join(what for what, _ in missing)}."))
+    asset = work / "asset.blend"
+    checked_hashes = {e["blend_hash"] for e in numbered(record)}
+    if checked_hashes and asset.is_file() and file_hash(asset) not in checked_hashes:
+        lines.append(result("latest", "warning", "asset.blend was changed after the last check run, and "
+                            "what is handed over does not have those changes."))
+    for library in bpy.data.libraries:
+        there = Path(bpy.path.abspath(library.filepath)).is_file()
+        lines.append(result("links", "warning" if there else "problem", f"The asset links to {library.name}, "
+                            + ("which is not part of the delivery." if there else "which was not found.")))
+
+    scene = bpy.context.scene
+    unit = scene.unit_settings.scale_length
+    data = collect(scene)
+    numbers = facts(data, unit)
+    make_portable(work)
+
+    name, export = brief["name"], brief["export"]
+    deliver.mkdir(exist_ok=True)
+    blend_out, picture_out = deliver / f"{name}.blend", deliver / f"{name}.png"
+    for path in (blend_out, picture_out, *([deliver / export] if export else [])):
+        path.unlink(missing_ok=True)  # written by an earlier final; an old one must not be handed over
+    save_copy(blend_out, compress=True)
+    if (folder / "1_main.png").is_file():
+        copy_picture(folder / "1_main.png", picture_out)
+    with tempfile.TemporaryDirectory() as temporary:
+        plain_copy = Path(temporary) / "copy.blend"
+        save_copy(plain_copy)  # before the export: a byte search finds nothing in a compressed file
+        if export:
+            lines += export_lines(data, unit, deliver / export)
+        else:
+            lines.append(result("export", "not run", "No export was asked for."))
+        files = {blend_out.name: plain_copy}
+        files.update((path.name, path) for path in (picture_out, deliver / (export or "")) if path.is_file())
+        lines += private_lines(files)
+
+    home = str(Path.home())
+    lines = [{key: value.replace(home, "~") for key, value in line.items()} for line in lines]
+    (deliver / "report.md").write_text(report_text(brief, number, lines, answers, other, numbers),
+                                       encoding="utf-8")
+    states = {}
+    for line in lines:
+        states[line["check"]] = max(line["state"], states.get(line["check"], "not run"), key=STATES.index)
+    problems = sum(line["state"] == "problem" for line in lines)
+    next_step = f"copy the files in {deliver} to the target folder."
+    if problems:
+        next_step = f"tell the user what is still wrong, then copy the files in {deliver} to the target folder."
+    report(lines, deliver / "report.json", next_step,
+           {"round": number, "missing": [what for what, _ in missing],
+            "requirements": [{"id": item["id"], "verdict": judgement(item, lines, answers)}
+                             for item in brief["items"]]})
+    record.append({"time": datetime.now().astimezone().isoformat(timespec="seconds"), "mode": "final",
+                   "round": number, "blend_hash": blend_hash, "brief_hash": file_hash(work / "brief.json"),
+                   "states": states, "problems": problems, "pictures": pictures})
+    write_json(work / "record.json", record)
+    return 0
+
+
+# --- inspect, compare, and the state of an open file ---------------------------------
+
+def missing_files() -> list[str]:
+    paths = [image.filepath for image in bpy.data.images if is_missing(image)]
+    for block in (*bpy.data.libraries, *bpy.data.sounds, *bpy.data.fonts, *bpy.data.movieclips,
+                  *bpy.data.cache_files, *bpy.data.volumes):
+        path = block.filepath
+        if (path and path != "<builtin>" and not getattr(block, "packed_file", None)
+                and not Path(bpy.path.abspath(path)).is_file()):
+            paths.append(path)
+    return paths
+
+
+def python_drivers() -> list[str]:
+    """Drivers that need Python to run, which is where a file can hide code."""
+    found = []
+    for block in bpy.data.user_map():
+        for owner in (block, getattr(block, "node_tree", None)):
+            animation = getattr(owner, "animation_data", None)
+            for curve in animation.drivers if animation else ():
+                if curve.driver.type == "SCRIPTED" and not curve.driver.is_simple_expression:
+                    found.append(f"{block.name}: {curve.driver.expression}")
+    return found
+
+
+def run_inspect(out: Path) -> int:
+    """What is in a file from somewhere else. Nothing in it is run."""
+    out.mkdir(parents=True, exist_ok=True)
+    if not bpy.data.filepath:
+        report([result("files", "problem", "No .blend file was opened.")], out / "report.json",
+               "name a .blend file that exists.")
+        return EXIT_REFUSED
+    scene = bpy.context.scene
+    unit = scene.unit_settings.scale_length
+    objects = [{"name": o.name, "type": o.type, "size_m": plain(o.dimensions * unit),
+                "materials": [slot.material.name for slot in o.material_slots if slot.material]}
+               for o in bpy.data.objects]
+    found = {"objects": objects, "materials": [m.name for m in bpy.data.materials],
+             "scripts": [text.name for text in bpy.data.texts if text.use_module],
+             "drivers": python_drivers(), "libraries": [lib.filepath for lib in bpy.data.libraries],
+             "missing": missing_files()}
+    brief = {"parts": [], "items": [], "use": "game", "size_m": [None] * 3, "size_tolerance": 0,
+             "triangles_max": None}
+    measured, found["facts"], _ = measure(scene, brief)
+    lines = [line for line in measured if line["check"] in ("scale", "loose", "images")]
+    for check, listed, state, say in (
+            ("scripts", found["scripts"], "warning", "{} is a script set to run when the file is opened."),
+            ("scripts", found["drivers"], "warning", "A driver runs Python: {}"),
+            ("libraries", found["libraries"], "warning", "The file links to another file: {}"),
+            ("files", found["missing"], "problem", "A file is missing: {}")):
+        lines += [result(check, state, say.format(name), value=name) for name in listed]
+    for check in ("scripts", "libraries", "files"):
+        if not any(line["check"] == check for line in lines):
+            lines.append(result(check, "pass", ""))
+    print(f"{len(objects)} objects, {len(found['materials'])} materials, "
+          f"{found['facts']['totals']['triangles']} triangles")
+    report(lines, out / "report.json", "tell the user what was found, and run nothing from the file.", found)
+    return 0
+
+
+def object_state(obj, layer) -> dict:
+    mesh = obj.data if obj.type == "MESH" else None
+    shape = None
+    if mesh and len(mesh.vertices) < HASH_BELOW:
+        places = array("f", bytes(12 * len(mesh.vertices)))  # 3 floats of 4 bytes for each point
+        mesh.vertices.foreach_get("co", places)
+        shape = hashlib.sha256(places.tobytes()).hexdigest()
+    here = layer.objects.get(obj.name) == obj
+    return {
+        "type": obj.type,
+        "matrix": [round(v, 5) for line in obj.matrix_world for v in line],
+        "data": obj.data.name if obj.data else None,
+        "vertices": len(mesh.vertices) if mesh else None,
+        "hash": shape,
+        "modifiers": [modifier_values(m) for m in obj.modifiers],
+        "materials": [slot.material.name if slot.material else None for slot in obj.material_slots],
+        "parent": obj.parent.name if obj.parent else None,
+        "collections": sorted(c.name for c in obj.users_collection),
+        "hidden": {"view": obj.hide_get() if here else None, "viewport": obj.hide_viewport,
+                   "render": obj.hide_render},
+    }
+
+
+def write_state(path: str) -> dict:
+    """What the open file holds, written to one JSON file. Changes nothing in Blender."""
+    context = bpy.context
+    scene, layer = context.scene, context.view_layer
+    settings = scene.render
+    state = {
+        "file": bpy.data.filepath,
+        "unsaved": bpy.data.is_dirty,
+        "mode": context.mode,
+        "active": layer.objects.active.name if layer.objects.active else None,
+        "selection": sorted(o.name for o in layer.objects if o.select_get(view_layer=layer)),
+        "frame": scene.frame_current,
+        "scene": scene.name,
+        "view_layer": layer.name,
+        "units": {"system": scene.unit_settings.system,
+                  "scale_length": plain(scene.unit_settings.scale_length)},
+        "camera": scene.camera.name if scene.camera else None,
+        "render": {
+            "engine": settings.engine,
+            "resolution_x": settings.resolution_x,
+            "resolution_y": settings.resolution_y,
+            "resolution_percentage": settings.resolution_percentage,
+            "filepath": settings.filepath,
+            "samples": scene.cycles.samples if settings.engine == "CYCLES" else scene.eevee.taa_render_samples,
+            "view_transform": scene.view_settings.view_transform,
+            "world": scene.world.name if scene.world else None,
+        },
+        "objects": {o.name_full: object_state(o, layer) for o in bpy.data.objects},
+        "counts": {p.identifier: len(getattr(bpy.data, p.identifier))
+                   for p in bpy.data.bl_rna.properties if p.type == "COLLECTION"},
+    }
+    write_json(Path(path), state)
+    return state
+
+
+def differences(before: dict, after: dict) -> list[dict]:
+    lines = []
+
+    def told(check: str, say: str, part: str = "") -> None:
+        lines.append(result(check, "warning", say, part=part))
+
+    words = {"matrix": "place, turn or size", "hash": "shape", "vertices": "number of points",
+             "data": "mesh or other data"}
+    old, new = before["objects"], after["objects"]
+    for name in {**old, **new}:
+        if name not in new:
+            told("objects", f"{name} was removed.", name)
+        elif name not in old:
+            told("objects", f"{name} was added.", name)
+        else:
+            changed = [words.get(k, k) for k in {**old[name], **new[name]} if old[name].get(k) != new[name].get(k)]
+            if changed:
+                told("objects", f"{name} changed: {', '.join(changed)}.", name)
+    for key in {**before, **after}:
+        was, now = before.get(key), after.get(key)
+        if key == "objects" or was == now:
+            continue
+        check = "counts" if key == "counts" else "settings"
+        if isinstance(was, dict) and isinstance(now, dict):
+            for inner in {**was, **now}:
+                if was.get(inner) != now.get(inner):
+                    told(check, f"{key} {inner} was {was.get(inner)} and is now {now.get(inner)}.")
+        else:
+            told(check, f"{key} was {was} and is now {now}.")
+    found = {line["check"] for line in lines}
+    return lines + [result(check, "pass", "") for check in ("objects", "settings", "counts")
+                    if check not in found]
+
+
+def run_compare(before: Path, after: Path, out: Path) -> int:
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        lines = differences(*(json.loads(p.read_text(encoding="utf-8")) for p in (before, after)))
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        report([result("states", "problem", f"The two states cannot be read: {error}")],
+               out / "report.json", "write both states with write_state, then run compare again.")
+        return EXIT_REFUSED
+    report(lines, out / "report.json", "check that every difference belongs to the request.")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="check_asset.py")
     modes = parser.add_subparsers(dest="mode", required=True)
-    for mode in ("brief", "check"):
-        modes.add_parser(mode).add_argument("--dir", type=Path, required=True)
+    for mode, options in (("brief", ["dir"]), ("check", ["dir"]), ("final", ["dir"]),
+                          ("inspect", ["out"]), ("compare", ["before", "after", "out"])):
+        added = modes.add_parser(mode)
+        for option in options:
+            added.add_argument(f"--{option}", type=Path, required=True)
     modes.choices["check"].add_argument("--stage", choices=["blockout"])
+    modes.choices["final"].add_argument("--round", type=int, required=True)
+    modes.choices["final"].add_argument("--accept", default="")
     args = parser.parse_args(argv)
-    return run_brief(args.dir) if args.mode == "brief" else run_check(args.dir, args.stage)
+    if args.mode == "brief":
+        return run_brief(args.dir)
+    if args.mode == "check":
+        return run_check(args.dir, args.stage)
+    if args.mode == "final":
+        return run_final(args.dir, args.round, args.accept)
+    if args.mode == "inspect":
+        return run_inspect(args.out)
+    return run_compare(args.before, args.after, args.out)
 
 
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []))
+if __name__ == "__main__" and "--" in sys.argv:  # not when loaded into an open Blender
+    sys.exit(main(sys.argv[sys.argv.index("--") + 1:]))
