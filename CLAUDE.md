@@ -58,7 +58,7 @@ If a feature only works inside a pipeline (requires prior skill X to have run), 
 ### Adding or Modifying a Hook
 
 - Register the event in `hooks/hooks.json` with `"type": "command"`; the script goes in `hooks/scripts/`.
-- Use `$CLAUDE_PROJECT_DIR` (falls back to `pwd`) for the project root. `$CLAUDE_PLUGIN_ROOT` works in hooks, not in skill prompts.
+- Use `$CLAUDE_PROJECT_DIR` (falls back to `pwd`) for the project root. `$CLAUDE_PLUGIN_ROOT` works in hooks; for skill and agent text see R4 in `.claude/rules/skill-rules.md`.
 - Run `bash -n` on a hook script you edit.
 
 ### Invariants

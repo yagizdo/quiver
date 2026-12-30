@@ -18,7 +18,7 @@ Non-negotiable. Every command must follow all of these. Violations break things.
 
 **R3. No shell logic.** No `$()` substitution, variable assignment, `if/else`, or logic-bearing pipes in `!` blocks. Claude Code blocks these in marketplace plugins.
 
-**R4. No `CLAUDE_PLUGIN_ROOT`.** Unavailable in command markdown files (only available in hooks).
+**R4. No plugin path variables in skills or agents.** Name a file by its bare path (`skills/work/orchestrator.md`). `${CLAUDE_PLUGIN_ROOT}` does work: Claude Code fills it in when it loads a skill or agent body, and `${CLAUDE_SKILL_DIR}` in a skill body only (measured on 2.1.358). Neither is filled in a file opened with Read, such as `skills/work/orchestrator.md`, and no other CLI was tested. The bare paths have not failed, so a switch is one decision for all skills, never one file at a time.
 
 **R5. User decisions via `AskUserQuestion`.** Use action buttons, not plain text questions. Plain text loses button UI and degrades user experience.
 
