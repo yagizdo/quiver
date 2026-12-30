@@ -35,6 +35,8 @@ One skill does have a behaviour check: `bash tests/eval/run-review-golden.sh` ru
 
 `bash tests/eval/run-stack-researcher-eval.sh` does the same for the `stack-researcher` agent: it hands the agent three pre-build questions in an empty directory and checks that each answer opens with a status heading, that Q1 gives Node's 1 MiB `maxBuffer` default, that Q2 quotes the typescript-eslint peer range the npm registry reports on the day of the run, and that Q3, which asks what a customer's own head unit build prints, comes back as `needs-measurement`. It costs money on every run; run it after any edit to `agents/research/stack-researcher.md`.
 
+`bash tests/blender/run-asset-check.sh` is also started by hand: it runs the cases for `skills/3d-asset/check_asset.py` inside background Blender, which CI does not have. It costs nothing; run it before a merge that touches that script.
+
 Skill behaviour has no automated tests; the contract tests only check that a skill's strings still match their copies elsewhere. Each skill carries a `TEST-PLAN.md` beside its `SKILL.md`. Run it in a real session and say in the PR what you saw.
 
 ## Code

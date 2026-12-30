@@ -19,6 +19,7 @@ Reference skill read by every skill that writes into one of the directories belo
 | `.claude/work/` | `/work` and its orchestrator |
 | `.claude/ship/` | `/quiver:ship` |
 | `.claude/flow/` | `/quiver:flow` |
+| `.claude/3d-asset/` | `/quiver:3d-asset` |
 | `.claude/worktrees/` | Claude Code, one folder per agent; `/work` applies the rule before it starts them |
 | `CLAUDE.local.md` | `/quiver:setup`, `/quiver:review`, `/quiver:flow` |
 

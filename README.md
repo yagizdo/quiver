@@ -16,6 +16,7 @@ Quiver is a development lifecycle plugin for Claude Code, Codex, Cursor and Open
   - [How /quiver:ship runs a project](#how-quivership-runs-a-project)
   - [Working Across Sessions](#working-across-sessions)
   - [Implementing a Design](#implementing-a-design)
+  - [Making 3D Assets](#making-3d-assets)
   - [Reviewing Code](#reviewing-code)
   - [Fixing a Bug](#fixing-a-bug)
   - [Committing & PRs](#committing--prs)
@@ -194,6 +195,14 @@ After the build and the checks, `/quiver:ship` runs `/quiver:review` on the bran
 - The plan keeps each node's measurements and a reference screenshot, and `/quiver:design` checks the measurements against those screenshots before it hands the plan over. `/design-build` builds from the numbers and does not measure the result, so it reports `skipped -- nothing measured the built UI`. `/design-fix` compares the code with the design. Give it a screenshot of the built screen and it looks at that too. No design skill starts your app or takes a screenshot of it.
 - Setup is in [External Dependencies](#external-dependencies).
 
+### Making 3D Assets
+
+| Situation | Command | What happens |
+|-----------|---------|--------------|
+| I need a 3D model made, changed, or copied from a picture | `/quiver:3d-asset` | Writes your request down as a list of requirements, builds the model, measures and photographs it with a bundled script, and hands you an editable .blend, an export, and a report |
+
+It builds in its own file and changes the scene you have open only when you ask for the change there. Realistic people and cloth come out poorly. It has been tested on Blender 5.3 only; setup is in [External Dependencies](#external-dependencies).
+
 ### Reviewing Code
 
 | Situation | Command | What happens |
@@ -367,9 +376,15 @@ The Figma plugin side is a manual import from the bridge's [releases page](https
 
 `/quiver:design` and `/design-fix` only call the bridge's read tools, and `/design-fix` also runs with the bridge absent when you point it at an existing `/quiver:design` plan. `/design-build` never calls it at all. Every other Quiver skill works without it.
 
+### Blender (optional, for `/quiver:3d-asset`)
+
+`/quiver:3d-asset` needs [Blender](https://www.blender.org) on your computer. The [official Blender MCP server](https://projects.blender.org/lab/blender_mcp/wiki/Setup) is needed only for work in a scene you have open; without it the command works in a separate file. Other Blender MCP servers are not tested.
+
+Code the command sends to Blender runs with your user's rights, and Quiver's command guard does not read it.
+
 ## Setup
 
-Quiver writes its working files into your project: specs from `/brainstorm` in `.claude/specs/` (earlier releases used `docs/brainstorms/`), plans in `.claude/plans/`, review reports in `.claude/reports/`, handovers in `.claude/handovers/`, `/work` progress in `.claude/work/`, and `/quiver:flow` handoff files in `.claude/flow/`, along with its journal when your project has none. They stay out of git with no setup. The first time a skill writes one of these folders in a git repository, it adds the folder to `.git/info/exclude` and prints a line saying so. That file is git's local ignore list for your clone: the folder drops out of `git status`, and no file in the repository changes.
+Quiver writes its working files into your project: specs from `/brainstorm` in `.claude/specs/` (earlier releases used `docs/brainstorms/`), plans in `.claude/plans/`, review reports in `.claude/reports/`, handovers in `.claude/handovers/`, `/work` progress in `.claude/work/`, `/quiver:3d-asset` work files in `.claude/3d-asset/`, and `/quiver:flow` handoff files in `.claude/flow/`, along with its journal when your project has none. They stay out of git with no setup. The first time a skill writes one of these folders in a git repository, it adds the folder to `.git/info/exclude` and prints a line saying so. That file is git's local ignore list for your clone: the folder drops out of `git status`, and no file in the repository changes.
 
 To keep a folder in git instead, commit a file in it, or say so in the project's `CLAUDE.md` or `AGENTS.md`. The hook that saves a handover at compaction cannot read those files, so commit a file in `.claude/handovers/` instead. A folder already listed in `.git/info/exclude` stays out of git until you delete its line there.
 
