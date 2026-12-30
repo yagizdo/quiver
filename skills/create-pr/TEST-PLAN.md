@@ -33,6 +33,7 @@
 - [ ] After "Cancel", `git ls-remote origin` is unchanged.
 - [ ] `--base <branch>` overrides every other base-branch source.
 - [ ] When another skill loaded `/create-pr` through the Skill tool, the turn goes on to that skill's continuation step after the Step 5 output instead of ending there.
+- [ ] Arguments holding the word "draft", or a `--draft` inside text another skill hands over, still show the preview and ask.
 
 **Known gotchas:**
 - Splitting the preview out of the question field removes what used to force the prompt: when the body lived inside the question, the skill could not show it without asking. With the two separated, the printed preview looks like a confirmation on its own and the prompt gets skipped. Step 4b is the guard, and it is why the skip is called out there in its own paragraph.

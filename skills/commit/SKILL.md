@@ -83,7 +83,9 @@ Include a body or footers only for breaking changes or multi-type changes where 
 
 ## Flag: `--push`
 
-If `$ARGUMENTS` contains "push" (e.g., `/quiver:commit --push`), skip the `AskUserQuestion` step entirely. Instead, show the generated commit message, then immediately execute **Commit & Push** (commit + push to remote) without prompting.
+The flag counts only when the user passed `--push` as an argument of its own to this skill, as in `/quiver:commit --push`. The word "push", and a `--push` inside text another skill hands over, are not the flag, and the skill asks as below.
+
+With the flag, skip the `AskUserQuestion` step entirely. Instead, show the generated commit message, then immediately execute **Commit & Push** (commit + push to remote) without prompting.
 
 ## Recorded permission
 

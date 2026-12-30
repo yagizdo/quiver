@@ -43,6 +43,10 @@
 - [ ] No question or status line shows a stage name, a frontmatter field, or a verdict token (R12).
 - [ ] In a directory that is not a git repository it prints one line and stops, and creates no file.
 - [ ] `bash tests/skills/test-flow-contract.sh` and `bash tests/skills/test-local-files-contract.sh` pass.
+- [ ] With a `CLAUDE.local.md` line that says to ask before every `/commit` and no recorded commit answer, flow still asks whether to commit each task.
+- [ ] In a repository whose last merged pull request had no checks, after "Create it only" the next run's merge option says that it merges without checks.
+- [ ] After a commit step that ended in "Commit & Push", the "Cancel" option of the pull request question says that the branch stays on the remote and does not say that nothing was pushed.
+- [ ] Planning risky work with no recorded answer asks the Opus question during planning and writes the answer to `CLAUDE.local.md` and the handoff's decisions.
 
 **Known gotchas:**
 - Going on in the same session, or after a compaction, proves nothing about the handoff file, because the conversation still holds the decisions. Start a new session.

@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Record a project's Quiver settings and quality rules once -- how commits and pushes work here, the language of the files Quiver writes, the checks that must pass, and the changes a review must report. Installs nothing.
+description: Record a project's Quiver settings and quality rules once -- how commits and pushes work here, whether Opus reviews risky changes, the language of the files Quiver writes, the checks that must pass, and the changes a review must report. Installs nothing.
 when-to-use: "user wants to set how Quiver works in this project or write down its quality rules -- '/setup', '/quiver:setup', 'set up Quiver for this project', 'stop asking me before every commit', 'I commit myself in this project', 'write down our quality rules' (not: generating an AGENTS.md checklist -- use /create-agents-md for that)"
 ---
 
@@ -32,12 +32,12 @@ Print what was found in at most three lines. Never ask for something the files a
 
 ## Step 2 -- Ask in two rounds
 
-One `AskUserQuestion` call per round. Leave out a question the project's files already answer. The user's general instructions can answer only the language question: a general rule about commits or pushes never removes a question. An answer this skill recorded earlier is not left out: ask it again, mark it as the current one, and name it in the question, so that running setup again changes it.
+One `AskUserQuestion` call per round. Leave out a question the project's files already answer. The user's general instructions can answer only the language question: a general rule about commits or pushes never removes a question. An answer this skill recorded earlier, and any line under `## Quiver` in `CLAUDE.local.md` whichever skill wrote it, is not left out: ask it again, mark it as the current one, and name it in the question, so that running setup again changes it.
 
 **Round one -- how Quiver works for you**
 
 - **Commits**
-  - "Ask each time" -- You see the message and say yes before every commit.
+  - "Ask each time" -- `/commit` shows you the message and waits for your yes. `/work` still commits each finished task on this computer without asking; pick "I commit myself" if you do not want that.
   - "Commit without asking" -- Commits are made with no question. Nothing is pushed by this choice.
   - "I commit myself" -- `/work` leaves every change uncommitted and runs its tasks one after another.
 - **Push after `/commit`**
@@ -46,6 +46,9 @@ One `AskUserQuestion` call per round. Leave out a question the project's files a
 - **Language** of the plans, specs, journals, and handoff files Quiver writes
   - "English" -- These files are written in English.
   - "The language of our conversation" -- The text follows you. Headings stay English, because other skills find sections by them, and design plans stay English.
+- **Reviews of risky changes** (permissions, secrets, deleting, money, shared state)
+  - "Same model for every check" -- Every check runs on the session's model, so a review costs what it does today.
+  - "Opus for the logic and security checks" -- These two checks cost about twice as much, roughly 1.5 dollars more per review at API prices, and use up a subscription limit faster.
 
 When the user's general instructions say to ask before a commit or a push, say in that question that the answer replaces the rule in this project.
 
@@ -93,13 +96,14 @@ For each file that changes, print the lines that will be added, replaced, or rem
 ## Quiver
 
 - Commits: <one of the three below>
-  - ask before every commit.
+  - ask before every `/commit`. `/work` may commit finished tasks on this computer.
   - commit without asking. In this project this replaces a general rule to ask before a commit.
   - I commit by hand. Leave every change uncommitted.
 - Push: <one of the two below>
   - ask before every push.
   - push after `/commit` without asking, never on a shared branch and never with force. In this project this replaces a general rule to ask before a push.
 - Language: write Quiver's plans, specs, journals, and handoff files in <English | the language of the conversation>. Headings, field names, and frontmatter keys stay in English. Design plans stay in English.
+- Reviews of risky changes: <run every check on the session's model. | run the logic and security checks on Opus.>
 ```
 
 When the project has, or this run creates, an `AGENTS.md` and there is no `CLAUDE.md` or `.claude/CLAUDE.md`, the first line of a new `CLAUDE.local.md` is `@AGENTS.md`, because without it Claude Code stops reading `AGENTS.md`. An existing `CLAUDE.local.md` without that line is shown it in Step 4 and gets it on a yes.

@@ -215,6 +215,8 @@ Every review, fast or deep, checks each finding against the code before it saves
 
 A `REVIEW.md` at the root of your repository sets the review's rules: what to flag, what to skip, and how to grade severity. The review reads it from the base branch, or from the last commit when you review uncommitted changes. A branch that edits `REVIEW.md` is still reviewed under the old rules; the edit applies once it is merged.
 
+When you start a review on Sonnet or Haiku and the change touches permissions, sign-in, secrets, outside input, deleting, money, or shared state, it asks once per project whether to run the logic and security checks on Opus. Those two checks then cost about twice as much.
+
 Re-review detection: if you run `/quiver:review` again on the same branch after fixing issues, it automatically detects the previous report and switches to re-review mode.
 
 ### Fixing a Bug
@@ -243,10 +245,10 @@ Re-review detection: if you run `/quiver:review` again on the same branch after 
 
 | Situation | Command | What happens |
 |-----------|---------|--------------|
-| Want to answer Quiver's recurring questions once | `/quiver:setup` | Asks once how commits and pushes should work, which language to write in, and which checks and review rules apply, then writes the answers into your instruction files |
+| Want to answer Quiver's recurring questions once | `/quiver:setup` | Asks once how commits and pushes should work, whether Opus reviews risky changes, which language to write in, and which checks and review rules apply, then writes the answers into your instruction files |
 | Want an AGENTS.md for the project | `/create-agents-md` | Analyzes project context and generates an operational checklist |
 
-`/quiver:setup` puts the team's rules in files you commit: the test command and required checks in `CLAUDE.md` or `AGENTS.md`, and the changes a review must always report in `REVIEW.md`. Your own answers about commits, pushes, and language go into `CLAUDE.local.md`, which stays out of git. You choose commit and push separately in each project, and Quiver still asks before it opens or merges a pull request. Codex, Cursor, and OpenCode do not read `CLAUDE.local.md`, so your own answers apply only in Claude Code.
+`/quiver:setup` puts the team's rules in files you commit: the test command and required checks in `CLAUDE.md` or `AGENTS.md`, and the changes a review must always report in `REVIEW.md`. Your own answers about commits, pushes, language, and the model for risky changes go into `CLAUDE.local.md`, which stays out of git. You choose commit and push separately in each project, and Quiver still asks before it opens or merges a pull request. Codex, Cursor, and OpenCode do not read `CLAUDE.local.md`, so your own answers apply only in Claude Code.
 
 ## Hooks
 

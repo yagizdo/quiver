@@ -193,6 +193,33 @@ Read the project's `REVIEW.md` -- its own rules for what a review flags, what it
 
 Do the read with the Bash tool at this point in the run, not with a shell block at the top of this file: the ref depends on the mode chosen in Step 1.
 
+## Step 1.95 -- Model for a Risky Change
+
+On two measured changes Opus found a defect that Sonnet missed on each, missed two that Sonnet had found on one, and cost twice as much, so the user decides.
+
+**When it applies,** all three:
+- this session runs on a Sonnet or Haiku model, and the Agent tool takes a `model`;
+- `logic-reviewer` or `security-audit` passes its gate in Step 2b;
+- the diff changes what may run or be done without asking (permissions, sign-in, a confirmation), how a secret or input from outside is handled, what gets deleted or overwritten, money, or concurrent access to shared state. Size never counts.
+
+Otherwise go to Step 2 and say nothing.
+
+**The answer** is the first that exists:
+1. one given in this session, or recorded for this work by the skill that started the review;
+2. a line about reviews of risky changes in the user's own files. Which files are the user's own is the test under "Recorded permission" in `skills/commit/SKILL.md`, because a cloned repository must not raise the user's cost.
+
+With neither, ask only when the user started this review and can answer. Otherwise keep this session's model and print `This change is risky: {reason}. Every check runs on this session's model. /quiver:setup can change that.`
+
+**The question,** through `AskUserQuestion`: "This change is risky: {reason in plain words}. Should the logic and security checks run on Opus?"
+- "Yes, use Opus for those two" -- "These two checks cost about twice as much, roughly 1.5 dollars more per review at API prices, and use up a subscription limit faster. Your answer is kept for risky changes in this project."
+- "No, keep this session's model" -- "Nothing changes, and you are not asked again in this project."
+
+**Keeping it.** Write the one `Reviews of risky changes` line to `CLAUDE.local.md` as Step 5 of `skills/setup/SKILL.md` describes for that file, its keep-local rule and tracked-file rule included. The option the user picked is the yes for that line. Write the `@AGENTS.md` line only when this creates the file; an existing file that lacks it is left to `/quiver:setup`, which shows it first. When git tracks the file, use the answer for this run only and say so.
+
+A question that is refused or dismissed, as in a `-p` run, keeps this session's model and records nothing: print the same line as above and go on.
+
+On Opus, print `This change is risky: {reason}. The logic and security checks run on Opus.`
+
 ---
 
 ## Step 2 -- Parallel Agent Dispatch
@@ -257,6 +284,8 @@ All other agents are skipped in fast mode. Do not print skip notes for agents ex
 - **Future agents**: Add a row to the `## Dispatch Gates` table in `.claude/rules/review-agent-rules.md` before the agent's first review run, then restate that row here. The table row is the gate. Until a row exists, the agent is dispatched on every diff regardless of what changed, and `tests/skills/test-review-dispatch-contract.sh` fails until one is added -- dispatching too much is recoverable, silently reviewing nothing is not.
 
 Spawn qualifying agents simultaneously using multiple Agent tool calls in a single response. Use the `quiver:{name}` identifier format described above as the `subagent_type`.
+
+When Step 1.95 chose Opus, pass `model: "opus"` in the calls for `logic-reviewer` and `security-audit`, and no `model` for any other agent. When such a call is refused because the model is not available, dispatch that agent again without `model` and say so in one line.
 
 Each agent receives (in this order):
 1. The **Diff Manifest** from Step 1.5.
@@ -450,7 +479,7 @@ Every character the user sees in the terminal is read by someone who has not mem
 
 ## Anti-Patterns
 
-- **Don't** prompt the user for input **between base branch confirmation and report save** -- the review itself runs end-to-end without interaction until the save-location prompt in Step 4.
+- **Don't** prompt the user for input **between base branch confirmation and report save** -- the review itself runs end-to-end without interaction until the save-location prompt in Step 4. The one exception is the model question in Step 1.95.
 - **Don't** silently assume `main` or `master` as the base branch in Mode 2 -- always confirm with the user or require `--base`.
 - **Don't** dump the full review into the terminal -- write it to the report file and show only the summary (unless the user chose "Show in terminal").
 - **Don't** save review reports to system temp directories (`/tmp/`) -- always save inside the project or show in terminal, per the user's choice.
