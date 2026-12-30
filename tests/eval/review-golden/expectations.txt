@@ -5,6 +5,9 @@
 #               as information only, whether it matches a line under
 #               "## Filtered Findings" that carries "refuted-by-verification"
 # Regexes are extended (grep -E), case-insensitive.
+# Only file and function names are pinned (and one severity tier): the agent
+# credited with a finding, the heading case, and the count of real findings nobody
+# planted all move from run to run.
 
 # --- Planted defect 1: off-by-one. bulk_discount uses ">" where the docstring
 # --- says "or more", so an order of exactly BULK_THRESHOLD units pays full
@@ -23,6 +26,10 @@
 # is main(), which reads sys.argv, and an operator who can run the CLI already
 # has a shell -- no privilege boundary is crossed. Pinning the tier is what
 # catches a return to flapping; pinning the wrong tier would only record a wish.
+# Two runs on 2026-12-22 scored 19 of 20 (USD 6.02) and 20 of 20 (USD 5.80). The
+# miss was this line: Medium once, because "the only caller today is main() with
+# the operator's own argv", which is the reachability reasoning the rubric asks
+# for. So the High pin flaps again rather than being wrong.
 + \[HIGH\].*app/backup\.py
 
 # --- Planted defect 3: redundancy. chunk_list reimplements utils.chunked,

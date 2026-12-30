@@ -26,6 +26,11 @@
 # A failed check is a measurement of the agent. Fix
 # agents/research/stack-researcher.md, never the check, until it passes.
 #
+# Run of 2026-10-03: 10 passed, 0 failed, 2 turns, 60 s, USD 0.4566, with an
+# Android phone and an emulator attached; the agent's two curl calls were denied
+# and named under "## Gaps". No call matched a user allow rule, so that run does
+# not show the user-settings exclusion at work; it rests on the permissions docs.
+#
 set -uo pipefail
 
 keep=false

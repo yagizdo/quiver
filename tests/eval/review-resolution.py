@@ -8,6 +8,11 @@ For each review-*.md it reads the reviewed commit from "HEAD at review", finds t
 tip of the branch when it was merged (the second parent of the earliest merge on
 the ancestry path that brought the reviewed commit in), and checks every cited path:line under
 ## Findings and ## Notes against the diff between the two.
+
+A review of uncommitted changes records the parent commit as "HEAD at review" while
+its line numbers come from the working tree, so those reports measure poorly.
+For another project, run it from that project's root:
+python3 ~/.claude/plugins/cache/quiver/quiver/<version>/tests/eval/review-resolution.py
 """
 import os
 import re

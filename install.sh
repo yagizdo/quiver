@@ -40,12 +40,18 @@ STATUS=0
 # catches an editor that turns these tabs into spaces.
 #
 # Cursor has no row, deliberately. It discovers skills by scanning a fixed list of
-# roots that includes ~/.claude/plugins/, so a Claude Code install already surfaces
-# Quiver there with nothing else to do. A Codex install does not: it lands in
-# ~/.codex/plugins/, which is not on that list. A symlink under
-# ~/.cursor/plugins/local/ is not picked up either: measured on Cursor 3.17.21,
-# disabling the Claude Code install made Quiver disappear from Cursor while that
-# symlink was still in place. Cursor's own plugin import covers a Cursor-only user.
+# roots, hardcoded in the app with no setting to change it: .cursor/skills/,
+# .cursor/skills-cursor/, .cursor/cloud-skills/, .cursor/plugins/, .claude/skills/,
+# .claude/plugins/, .codex/skills/, .agents/skills/. So a Claude Code install under
+# ~/.claude/plugins/ already surfaces Quiver there with nothing else to do. A Codex
+# install does not: it lands in ~/.codex/plugins/, which is not on that list. A
+# symlink under ~/.cursor/plugins/local/ is not picked up either, because Cursor
+# rejects a target outside that directory. Measured on Cursor 3.17.21 against an
+# isolated HOME: a clone there logs "loadUserLocalPlugin quiver loaded" and registers
+# the context7 server; a symlink logs "rejected: symlink target ... is outside ..."
+# and "0 plugins loaded". The log is
+# <user-data-dir>/logs/*/window1/exthost/anysphere.cursor-agent-exec/Cursor Plugins.log
+# A Cursor-only user clones into ~/.cursor/plugins/local/quiver, as the README says.
 
 targets() {
   cat <<'EOF'

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Read `CONTRIBUTING.md` before changing anything. `CLAUDE.md` has the architecture and the per-component rules.
+Read `CONTRIBUTING.md` before changing anything. `CLAUDE.md` has a short architecture map, the steps for adding a component, and the test commands; the per-component rules are in `.claude/rules/`.
 
 ## Must-follow constraints
 
