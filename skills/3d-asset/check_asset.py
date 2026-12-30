@@ -342,9 +342,11 @@ def collect(scene) -> dict:
         if obj.type not in MESH_TYPES or any(o.hide_render or o in switched_off for o in (original, owner)):
             continue
         if not instance.is_instance:
+            # A curve, text, surface, or metaball comes a second time, as the mesh made from it.
             # A render leaves out an instancer that does not show itself, and the object it copies.
             parent = original.parent
-            if not instance.show_self or (parent and parent.instance_type in ("VERTS", "FACES")):
+            if (obj.type != "MESH" or not instance.show_self
+                    or (parent and parent.instance_type in ("VERTS", "FACES"))):
                 continue
         mesh = read_mesh(obj, instance.matrix_world.copy())
         if mesh is None:

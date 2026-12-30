@@ -600,6 +600,21 @@ def no_rendering() -> None:
     assert names == [] and states == {"pictures": "not run", "brightness": "not run"}, (names, lines)
 
 
+def shown_text() -> None:
+    """A cube with a text in front of it, both in the picture."""
+    cube()()
+    text = bpy.data.curves.new("Label", "FONT")
+    text.body, text.size, text.extrude = "AB", 0.3, 0.02
+    obj = bpy.data.objects.new("Label", text)
+    obj.location, obj.rotation_euler = (-0.3, -0.7, 0.3), (1.5708, 0, 0)
+    bpy.context.scene.collection.objects.link(obj)
+
+
+def text_counted_once(work: Path) -> None:
+    facts = report_of(work)["facts"]
+    assert facts["objects"]["Label"]["instances"] == 1 and facts["totals"]["objects"] == 2, facts
+
+
 def checked(build: Callable[[], None], brief: dict, expect: dict[str, str],
             after: Callable[[Path], None] | None = None) -> tuple:
     return build, brief, [Step(["check"], expect=expect, after=after)]
@@ -652,6 +667,8 @@ CHECK_CASES = [
     ("check-no-rendering", no_rendering, None, []),
     ("check-brief-broken", cube(), {"name": "thing"}, [Step(["check"], exit=3, expect={"fields": "problem"})]),
     ("check-that-raises", check_that_raises, None, []),
+    ("check-text-once", *checked(shown_text, asset(part("Cube", on="ground"), part("Label", closed=False)), {},
+                                 text_counted_once)),
 ]
 
 
