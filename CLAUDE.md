@@ -28,6 +28,7 @@ Read the file before the work it covers.
 - `.claude/rules/cli-overlay-rules.md` -- before adding or changing support for another CLI, or working around one CLI's limits in shared files.
 - `.claude/rules/agent-capability-rules.md` -- before adding an agent, changing its tools or effort, or relying on what an agent can use. It does not load by itself until a matching file is read.
 - `.claude/rules/readme-structure.md` -- before changing the README or adding anything it lists. It does not load by itself until a matching file is read.
+- Read `REVIEW.md` before writing code, and do not loosen it to make a change pass.
 
 ## Development Standards
 
