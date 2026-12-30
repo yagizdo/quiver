@@ -212,15 +212,26 @@ record_temp() {
   fi
 }
 
+# TT is the word without its quotes. bash 3.2 takes over 20s for ${//} on an 8000 byte word, past
+# the 5s timeout in hooks/hooks.json, so a long word goes through tr.
+strip_quotes() {
+  if [ "${#1}" -le 1024 ]; then
+    TT="${1//[\"\']/}"
+  else
+    TT="$(printf '%s' "$1" | tr -d "\"'")"
+  fi
+}
+
 # A temp root holds disposable output by definition, and AI tools write and delete scratch output
 # there on most long tasks -- a prompt on each one gets approved unread, and then the prompt on a
 # project delete does too. A target strictly below a temp root, or a $NAME / ${NAME} target whose
-# variable holds one, stays silent. The root itself, a glob, // and .. still ask: /tmp/* is every
-# other process's sockets and every other session's scratch. Called with the raw target, because
+# variable holds one, stays silent. The root itself, a glob, // and .. are not temp here: /tmp/* is
+# every other process's sockets and every other session's scratch. A glob below the scratchpad is
+# let through by is_scratchpad_glob, for a delete only, never for a variable's value. Called with the raw target, because
 # '$SP' in single quotes is a file literally named $SP and normalize_target would hide that.
 is_temp_target() {
   case "$1" in \'\$*) return 1 ;; esac
-  TT="${1//[\"\']/}"
+  strip_quotes "$1"
   case "$TT" in *..*|*[\*\?\[]*|*//*) return 1 ;; esac
   case "$TT" in
     "$MKTEMP_OUT") WHOLE_ONLY=1; return 0 ;;
@@ -270,6 +281,70 @@ set_ask() {
   fi
 }
 
+# An agent running in its own worktree (.claude/worktrees/agent-<agent_id>) deletes scratch files
+# and build output there, and a prompt on each stops the run while the user is away. Silent below
+# that folder; what can be lost is that agent's uncommitted work. The folder name alone proves
+# nothing, because a user's own worktree can sit in the same place, so agent_id must match it.
+# HAS_CD turns relative targets off: segmentation drops && and ;, so after `cd /x; rm -rf src` a
+# failed cd deletes src in the project. The payload is read on first need only.
+WORKTREE=""
+WORKTREE_READ=0
+HAS_CD=0
+
+read_worktree() {
+  WORKTREE_READ=1
+  AGENT_ID="$(json_field agent_id)"
+  CWD="$(json_field cwd)"
+  case "$AGENT_ID" in ""|*[!A-Za-z0-9]*) return ;; esac
+  MARK="/.claude/worktrees/agent-$AGENT_ID"
+  case "$CWD/" in
+    *"$MARK"/*) WORKTREE="${CWD%"$MARK"*}$MARK" ;;
+    *) return ;;
+  esac
+  if printf '%s\n' "$COMMAND" | grep -qE '(^|[^A-Za-z0-9_.-])(cd|pushd|popd|chdir)([^A-Za-z0-9_.-]|$)'; then
+    HAS_CD=1
+  fi
+}
+
+# Strictly below the worktree, spelled out: no .., glob, variable, brace or backslash.
+is_own_worktree_target() {
+  if [ "$WORKTREE_READ" -eq 0 ]; then
+    read_worktree
+  fi
+  if [ -z "$WORKTREE" ]; then
+    return 1
+  fi
+  strip_quotes "$1"
+  case "$TT" in
+    "$WORKTREE"/*) TT="${TT#"$WORKTREE"/}" ;;
+    /*) return 1 ;;
+    *) if [ "$HAS_CD" -eq 1 ]; then return 1; fi ;;
+  esac
+  TT="${TT#./}"
+  case "$TT" in
+    ""|.|./*|/*|*..*|*//*|*[!A-Za-z0-9_./@+=,-]*) return 1 ;;
+  esac
+  return 0
+}
+
+# A glob below Claude's scratchpad folder, as in rm -rf <scratchpad>/*.png, removes only that
+# session's scratch output. The part up to scratchpad/ must be spelled out, and a path part that
+# starts with a dot may not hold a glob, because .* matches "..".
+is_scratchpad_glob() {
+  strip_quotes "$1"
+  case "$TT" in
+    /private/tmp/claude-*/scratchpad/?*|/tmp/claude-*/scratchpad/?*) ;;
+    *) return 1 ;;
+  esac
+  case "$TT" in *..*|*//*|*\$*|*\\*|*\{*|*\}*) return 1 ;; esac
+  case "${TT%%/scratchpad/*}" in *[\*\?\[]*) return 1 ;; esac
+  DOT_GLOB='/\.[^/]*[*?[]'
+  if [[ "/${TT#*/scratchpad/}" =~ $DOT_GLOB ]]; then
+    return 1
+  fi
+  return 0
+}
+
 # Classify every word of TARGETS as the argument of a recursive force delete. rm and find share it.
 classify_targets() {
   UNSAFE=""
@@ -291,7 +366,8 @@ classify_targets() {
     if is_catastrophic_target "$NORM_TARGET"; then
       emit deny "REFUSED, NOT ASKED -- recursive force delete of $NORM_TARGET. This erases the whole filesystem or the whole home directory and nothing recovers it."
     fi
-    if ! is_safe_target "$NORM_TARGET" && ! is_temp_target "$TARGET"; then
+    if ! is_safe_target "$NORM_TARGET" && ! is_temp_target "$TARGET" \
+      && ! is_own_worktree_target "$TARGET" && ! is_scratchpad_glob "$TARGET"; then
       UNSAFE="$UNSAFE $NORM_TARGET"
     fi
   done
