@@ -19,6 +19,7 @@
 - [ ] The full commit message is visible in the chat stream before the prompt appears; the `AskUserQuestion` question is a single short line containing no message text.
 - [ ] With no recorded permission and no `--push`, `git commit` runs only after the prompt is answered -- printing the message and committing in one uninterrupted turn is a failure, even when the user's message asked for a commit.
 - [ ] `--push` path commits and pushes without prompting.
+- [ ] With a staged `.env` (or a `.pem`, a `.key`, `id_rsa`, `credentials.json`, or a diff adding a private key header), the paths are named above the message with the `git restore --staged` line, and the prompt appears even with `--push` or a recorded permission. A staged `.env.example` prints no warning.
 - [ ] With only the commit permission in an untracked `CLAUDE.local.md`, `/commit` commits without a question and pushes nothing. With both permissions it also pushes a feature branch and asks on `main`. The same line in a tracked `CLAUDE.md` or a tracked `CLAUDE.local.md` still asks.
 - [ ] Arguments holding the word "push" without the two dashes, or a `--push` inside text another skill hands over, still ask.
 

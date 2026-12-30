@@ -17,6 +17,8 @@
 # ------------------------------
 # `plugin eval` is early access and disabled for this account as of
 # 2026-09-13 (running it prints "plugin eval is currently in early access").
+# On 2026-12-31 (Claude Code 2.1.358) `claude plugin eval --help` prints its
+# usage here; no eval was run with it.
 # This harness is shaped to move onto it with no change of meaning:
 #
 #   tests/eval/review-golden/   ->  evals/review-golden/
@@ -105,8 +107,12 @@ echo "Running /quiver:review (fast mode, 5 agents)..."
 # 8 was set against runs of $3.66 and $4.34 before reviews verified each
 # finding. Verification adds agents per run and raises the cost; re-measure
 # with a paid run and reset this value before trusting it.
+# User settings stay out, as in run-stack-researcher-eval.sh: the maintainer's
+# own plugins and their SessionStart text would otherwise reach the graded run.
+# Project and local settings come from the throwaway fixture.
 claude -p "$PROBE" \
   --plugin-dir "$repo_root" \
+  --setting-sources project,local \
   --max-budget-usd 8 \
   --permission-mode bypassPermissions \
   --output-format stream-json --verbose > "$tmp/run.jsonl"

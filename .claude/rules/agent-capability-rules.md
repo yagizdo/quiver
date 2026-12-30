@@ -38,7 +38,7 @@ Measured on Claude Code 2.1.233: `claude plugin validate ./ --strict` does not i
 
 **CP7. `effort` is per agent, never per profile.** Profiles carry the tool contract only. Folding budget into the profile forces profile proliferation (`read-only-cheap`, `read-only-expensive`) the moment one agent needs different tuning. `disallowedTools` has a right answer per profile; `effort` is per-agent tuning with no right answer.
 
-**CP8. `maxTurns` is banned on any agent whose output feeds a synthesis step.** An agent that hits the cap terminates with result subtype `error_max_turns` and returns no text at all, not a partial report. A synthesizer cannot distinguish that from a legitimate zero-findings result. This covers every current Quiver agent.
+**CP8. `maxTurns` is banned on any agent whose output feeds a synthesis step.** When this rule was written, an agent that hit the cap terminated with result subtype `error_max_turns` and returned no text at all, which a synthesizer cannot distinguish from a legitimate zero-findings result. Since Claude Code 2.1.246 the output comes back marked as partial (subagents docs, read 2026-12-31). The ban stays until a run shows that the synthesis step tells a partial report from a finished one. This covers every current Quiver agent.
 
 **CP9. `disallowedTools` resolves before `tools`.** If a future agent sets both, the deny list is applied first and the allow list resolves against what remains. A tool named in both is removed.
 

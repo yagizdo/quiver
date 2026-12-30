@@ -43,6 +43,19 @@ Silently determine which case applies — do not show the case label or decision
 
 ---
 
+# Secret Files
+
+Before printing the message, look at the staged paths and the staged diff. A staged file looks like it holds a secret when its name is `.env` or `.env.<anything>` other than an example, sample, or template file, ends in `.pem` or `.key`, starts with `id_rsa` or `id_ed25519`, or is `credentials.json`, or when the diff adds a private key header (`-----BEGIN` ... `PRIVATE KEY-----`).
+
+When one does, print this above the commit message:
+
+> **These staged files look like they hold secrets:** `{paths}`
+> To leave one out: `git restore --staged {path}`
+
+Such a commit is always asked about as **Default (no flag)** describes: `--push` and a recorded permission do not skip the question for it.
+
+---
+
 # Commit Message Generation
 
 Analyze `git diff --cached` and the recent log. Generate a Conventional Commits message following these rules:
