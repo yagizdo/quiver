@@ -307,6 +307,15 @@ run_case "rm -rf $S/.*/x"                ask
 run_case 'rm -rf /private/tmp/other/*'   ask
 run_case "rm -rf $S/*.png src"           ask
 
+# /work and flow ask before they delete one run's notes. The folder of all runs still asks.
+run_case 'rm -rf .claude/work/2026-01-01-x-plan'      silent
+run_case "rm -rf '.claude/work/x-plan/'"              silent
+run_case "rm -rf $P/.claude/work/x-plan"              silent
+for c in '.claude/work' '.claude/work/' '.claude/work/.' '.claude/work/*' '.claude/work/../plans' \
+  '.claude/work/$X' '.claude/work/x src' 'my.claude/work/x' '.claude/plans/x'; do
+  run_case "rm -rf $c" ask
+done
+
 echo ""
 echo "=== 5. git ask tier: history and working-tree loss ==="
 run_case 'git push --force origin main'   ask
@@ -344,6 +353,45 @@ run_case 'git branch -d -f feature'            ask
 run_case 'git branch --delete --force feature' ask
 run_case 'git branch -d feature'               silent
 run_case 'git branch --delete feature'         silent
+
+# A branch whose commits are all on the remote loses nothing, so its cleanup after a squash merge is
+# not asked about. An unpushed commit is the only copy and must keep the question.
+REPO="$TMPDIR_TEST/repo"
+(
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  git init -q "$REPO" && cd "$REPO" || exit 1
+  git symbolic-ref HEAD refs/heads/main
+  git commit -q --allow-empty -m base
+  git branch feat/merged
+  git update-ref refs/remotes/origin/main HEAD
+  git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  git checkout -q -b feat/pushed
+  git commit -q --allow-empty -m pushed
+  git update-ref refs/remotes/origin/feat/pushed HEAD
+  git checkout -q -b feat/ahead
+  git update-ref refs/remotes/origin/feat/ahead HEAD
+  git commit -q --allow-empty -m local
+  git checkout -q main
+) || fail "could not build the trial repository"
+for c in 'git branch -D feat/pushed' "git branch -D 'feat/pushed' feat/merged" \
+  'git switch main && git pull --ff-only; git branch -D feat/pushed 2>&1; git push origin --delete feat/pushed' \
+  'git branch -D feat/pushed 2>/dev/null'; do
+  run_agent "$c" "" "$REPO" silent
+done
+for c in 'git branch -D feat/ahead' 'git branch -D feat/pushed feat/ahead' 'git branch -D none' \
+  'git branch -D $B' 'git branch -D' 'git branch -D -r origin/feat/pushed' \
+  'cd /x; git branch -D feat/pushed' 'git -C /x branch -D feat/pushed' \
+  'GIT_DIR=/x git branch -D feat/pushed' \
+  'git commit -am x && git switch main && git branch -D feat/pushed' \
+  'git -c user.name="A B" commit -am x && git switch main && git branch -D feat/pushed' \
+  'git ci -am x && git switch main && git branch -D feat/pushed' \
+  'git branch -D feat/pushed 2>&1 feat/ahead' 'git branch -D feat/pushed &>/dev/null feat/ahead' \
+  'git branch -D feat/pushed `git branch | grep ahead`' \
+  'git branch -D feat/pushed feat/merged feat/pushed feat/merged'; do
+  run_agent "$c" "" "$REPO" ask
+done
+run_agent 'git branch -D feat/pushed' "" "$TMPDIR_TEST" ask
 
 echo ""
 echo "=== 5d. git switch: the /work worktree sync must stay silent ==="
@@ -489,6 +537,20 @@ run_case "bash -c 'echo \"hi\"'
 echo \"x\"; rm -rf '/tmp/x' /"                                  deny
 run_case "bash -c 'echo \"hi\"; ls'
 echo \"x\"; rm -rf 'dist'"                                      silent
+# What echo and printf print is text, separators included: a test payload piped into a script once
+# asked about the rm inside it. Code between two strings, and a substitution, still runs.
+run_case "printf '%s' '{\"command\":\"cd /x; rm -rf src\"}' | bash hook.sh" silent
+run_case "printf '%s' '{\"command\":\"bash -c '\\''cd /x; rm -rf src; ls'\\''\"}' | bash hook.sh" silent
+run_case 'echo "a; then rm -rf src"'                            silent
+run_case "bash -c 'x; echo done' && rm -rf src && echo 'ok'"    ask
+run_case "echo it\\'s; rm -rf src; echo 'x'"                    ask
+run_case "echo a # it's
+rm -rf src
+echo 'x'"                                                       ask
+run_case 'echo "$(rm -rf src)"'                                 ask
+run_case "echo \$'it\\'s'; rm -rf src; echo 'x'"                ask
+run_case "echo 'a;b'; rm -rf ~"                                 deny
+
 # \\ is a backslash, so the quote after it closes the string.
 run_case 'bash -c "echo \\"; rm -rf "$HOME"'                    deny
 # No -c: these words are arguments to a script, and what it does with them is unknown.
