@@ -10,8 +10,8 @@ Dependencies: `bash`, `claude` CLI.
 ## Architecture
 
 - **Manifests** -- `.claude-plugin/` (`plugin.json`, `marketplace.json`) is canonical; `.cursor-plugin/`, `.codex-plugin/`, and `.opencode/` are overlays.
-- **`skills/`** -- 24 skill directories, each with `SKILL.md` and `TEST-PLAN.md`. A `SKILL.md` is a self-contained prompt; the reference files that `work` and `review` keep beside theirs are read at the step that needs them. Its `name` field doubles as the slash invocation.
-- **Reference skills** -- `verification`, `tdd`, `code-navigation`, and `local-files` are read by other skills, never invoked. `visual-companion` holds the only non-prompt code (`server.py`).
+- **`skills/`** -- 25 skill directories, each with `SKILL.md` and `TEST-PLAN.md`. A `SKILL.md` is a self-contained prompt; the reference files that `work` and `review` keep beside theirs are read at the step that needs them. Its `name` field doubles as the slash invocation.
+- **Reference skills** -- `verification`, `tdd`, `code-navigation`, and `local-files` are read by other skills, never invoked. The non-prompt code in `skills/` is `server.py` in `visual-companion` and `check_asset.py` in `3d-asset`.
 - **Skills that call skills** -- `/quiver:ship` runs phase after phase through `/work` and `quiver:review` and opens no pull request. `/quiver:flow` carries one piece of work across sessions through `/work`, `quiver:review`, `/commit`, and `/create-pr`, and reads parts of `/plan` and ship by path.
 - **`agents/`** -- 21 agent definitions in `review/`, `research/`, `debug/`, and `workflow/`: persona prompts spawned as subagents.
 - **`hooks/`** -- `hooks.json` registers four hooks, implemented in `scripts/`: PreToolUse (destructive command guard), PreCompact and PostCompact (handover), SessionStart (skill routing block).
@@ -69,6 +69,7 @@ If a feature only works inside a pipeline (requires prior skill X to have run), 
 ## Testing
 
 - **All tests** -- `bash tests/run-all.sh` runs every `tests/**/test-*.sh`; CI runs the same on pull requests and on pushes to `master`.
+- **Asset check** (free, needs Blender) -- `bash tests/blender/run-asset-check.sh`: before a merge that touches `skills/3d-asset/check_asset.py`. CI does not run it.
 - **A new test** goes at `tests/<area>/test-<name>.sh` and is found with no other edit. It runs under `bash` from any directory and exits nonzero on failure; a shared helper is named `lib-*.sh`.
 - **What a test protects** is in its header comment; most are contract checks between two copies of one string. Fix the copy, not the test.
 - **A new reader or writer of a shared string** goes into that string's contract test in the same change. A consumer the test does not list is one a rename silently skips.
