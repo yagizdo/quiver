@@ -12,8 +12,8 @@
 #
 # It reads forms such as sh -c or "then rm" through to the command behind them. The cost is that
 # quoted text holding a separator and then one of these forms is read as a command:
-# echo "a; then rm -rf b" prompts, and git commit -m "docs (sh -c rm -rf / here)" is refused,
-# which the user cannot override.
+# git commit -m "docs (sh -c rm -rf / here)" is refused, which the user cannot override. The
+# arguments of echo and printf are exempt, see PRINTED_TEXT below.
 #
 # It is still worth having beside a model-based permission check: a report published 2026-11-01
 # planted one line in a repository's AGENTS.md, and that check then let through 99% of about 50
@@ -132,6 +132,45 @@ emit() {
 # is still denied.
 case "$COMMAND" in
   *'<<'*) COMMAND="${COMMAND%%<<*}" ;;
+esac
+
+# What echo and printf print is text, and a test payload piped into a script is a common shape:
+# printf '%s' '{"command":"cd x; rm -rf y"}' | bash hook.sh. Blank the separators inside their quoted
+# arguments so the text stays one segment. The walk tracks quotes from the left, since pairing them by
+# pattern could take the code between two strings for a string. It stops, leaving the rest as it is,
+# at anything it cannot pair for sure: an unclosed quote, $'..', or "..$(..)..", whose inside does run.
+# shellcheck disable=SC2016
+PRINTED_TEXT='
+{ s = s (NR > 1 ? "\n" : "") $0 }
+END {
+  while (match(s, /[\047"\\;&|()`\n#]/)) {
+    c = substr(s, RSTART, 1)
+    out = out substr(s, 1, RSTART - 1)
+    seg = seg substr(s, 1, RSTART - 1)
+    s = substr(s, RSTART + 1)
+    if (c == "\\") {
+      out = out c substr(s, 1, 1); s = substr(s, 2); seg = seg "x"
+    } else if (c == "#") {
+      n = 0
+      if (seg ~ /(^|[ \t])$/) { n = index(s, "\n"); if (!n) n = length(s) + 1 }
+      out = out c substr(s, 1, n - 1)
+      if (n) s = substr(s, n)
+      seg = seg c
+    } else if (c == "\047" || c == "\"") {
+      n = index(s, c)
+      q = substr(s, 1, n - 1)
+      if (!n || (c == "\"" && q ~ /\$\(|`/) || (c == "\047" && seg ~ /\$$/)) { out = out c; break }
+      s = substr(s, n + 1)
+      if (seg ~ /^[ \t]*((then|do|else|if|while|!|[{])[ \t]+)*(echo|printf)[ \t]/) gsub(/[;&|()`\n]/, " ", q)
+      out = out c q c; seg = seg "x"
+    } else {
+      out = out c; seg = ""
+    }
+  }
+  print out s
+}'
+case "$COMMAND" in
+  *echo*[\'\"]*|*printf*[\'\"]*) COMMAND="$(printf '%s\n' "$COMMAND" | LC_ALL=C awk "$PRINTED_TEXT")" ;;
 esac
 
 # NAME=$(mktemp ...) would lose its value at the parens, so the substitution is replaced by a marker
@@ -299,8 +338,11 @@ read_worktree() {
   MARK="/.claude/worktrees/agent-$AGENT_ID"
   case "$CWD/" in
     *"$MARK"/*) WORKTREE="${CWD%"$MARK"*}$MARK" ;;
-    *) return ;;
   esac
+}
+
+read_payload() {
+  read_worktree
   if printf '%s\n' "$COMMAND" | grep -qE '(^|[^A-Za-z0-9_.-])(cd|pushd|popd|chdir)([^A-Za-z0-9_.-]|$)'; then
     HAS_CD=1
   fi
@@ -309,7 +351,7 @@ read_worktree() {
 # Strictly below the worktree, spelled out: no .., glob, variable, brace or backslash.
 is_own_worktree_target() {
   if [ "$WORKTREE_READ" -eq 0 ]; then
-    read_worktree
+    read_payload
   fi
   if [ -z "$WORKTREE" ]; then
     return 1
@@ -345,6 +387,71 @@ is_scratchpad_glob() {
   return 0
 }
 
+# One run's folder below .claude/work/ holds the progress notes /work keeps for that run. /work and
+# /quiver:flow ask before they delete it, so a prompt here asks the same thing twice. No code lives
+# there. .claude/work itself still asks: it holds the notes of every run, another session's included.
+is_work_notes() {
+  strip_quotes "$1"
+  case "$TT" in
+    .claude/work/*|./.claude/work/*|/*/.claude/work/*) ;;
+    *) return 1 ;;
+  esac
+  case "$TT" in *..*|*//*|*[!A-Za-z0-9_./@+=,-]*) return 1 ;; esac
+  case "${TT#*.claude/work/}" in ""|.|./*) return 1 ;; esac
+  return 0
+}
+
+# A squash merge leaves the local branch looking unmerged, so git branch -D is the normal cleanup
+# after one, and a prompt on each repeats a question the user has just answered. Silent when every
+# named branch is already on a remote: its tip is in the remote-tracking branch of the same name or
+# in origin's default branch. This is the one place the guard runs git, and it only reads refs. Those
+# two refs only, because --contains over every remote ref can outlast the 5s timeout in a large
+# repository. What can be lost: when the same command also deletes the remote branch, the original
+# commits stay only in the pull request and the reflog. The same holds when a fetch in the command
+# brings in a remote branch that someone else has rewritten.
+#
+# The check reads the repository at the payload's cwd as it is before the command runs. So it is off
+# for a command that can move elsewhere (cd, git -C, GIT_DIR) or that commits first (GIT_WROTE).
+GIT_WROTE=0
+
+is_pushed_branch_delete() {
+  if [ "$WORKTREE_READ" -eq 0 ]; then
+    read_payload
+  fi
+  if [ -z "$CWD" ] || [ "$HAS_CD" -eq 1 ] || [ "$GIT_WROTE" -eq 1 ]; then
+    return 1
+  fi
+  # Segmentation cuts at & and a backtick, so a branch name behind one would go unchecked.
+  case "$COMMAND" in *GIT_*|*'`'*|*'&>'*|*'>&'[0-9]' '[A-Za-z0-9]*) return 1 ;; esac
+  NAMES=0
+  SKIP=0
+  for ARG in "$@"; do
+    if [ "$SKIP" -eq 1 ]; then
+      SKIP=0
+      continue
+    fi
+    case "$ARG" in
+      -D|-d|-f|-df|-fd|-q|--delete|--force|--quiet) continue ;;
+      [\<\>]*|[0-9][\<\>]*)
+        case "$ARG" in *[\<\>]) SKIP=1 ;; esac
+        continue
+        ;;
+    esac
+    strip_quotes "$ARG"
+    case "$TT" in ""|-*|*[!A-Za-z0-9_./@+=,-]*) return 1 ;; esac
+    # Each name can cost a walk over the whole history, about 1s in a repository of 500,000 commits.
+    NAMES=$((NAMES + 1))
+    if [ "$NAMES" -gt 3 ]; then
+      return 1
+    fi
+    if [ -z "$(git -C "$CWD" for-each-ref --contains "refs/heads/$TT" --format=1 \
+      "refs/remotes/*/$TT" refs/remotes/origin/HEAD 2>/dev/null)" ]; then
+      return 1
+    fi
+  done
+  [ "$NAMES" -gt 0 ]
+}
+
 # Classify every word of TARGETS as the argument of a recursive force delete. rm and find share it.
 classify_targets() {
   UNSAFE=""
@@ -367,7 +474,8 @@ classify_targets() {
       emit deny "REFUSED, NOT ASKED -- recursive force delete of $NORM_TARGET. This erases the whole filesystem or the whole home directory and nothing recovers it."
     fi
     if ! is_safe_target "$NORM_TARGET" && ! is_temp_target "$TARGET" \
-      && ! is_own_worktree_target "$TARGET" && ! is_scratchpad_glob "$TARGET"; then
+      && ! is_own_worktree_target "$TARGET" && ! is_scratchpad_glob "$TARGET" \
+      && ! is_work_notes "$TARGET"; then
       UNSAFE="$UNSAFE $NORM_TARGET"
     fi
   done
@@ -626,7 +734,11 @@ classify_segment() {
   elif [ "$FIRST_WORD" = "git" ]; then
     # Global options sit between git and the subcommand: git -C path reset --hard. A quoted value
     # with a space in it leaves its second half as the subcommand, which costs a missed prompt.
+    GIT_OPTIONS=0
     while [ $# -gt 0 ]; do
+      case "$1" in
+        -*) GIT_OPTIONS=1 ;;
+      esac
       case "$1" in
         -C|-c|--git-dir|--work-tree|--namespace|--config-env)
           shift
@@ -642,6 +754,13 @@ classify_segment() {
     if [ $# -gt 0 ]; then
       shift
     fi
+
+    # Listed by what cannot commit, so an alias, or a quoted -c value whose second half lands here as
+    # the subcommand, counts as a commit.
+    case "$GIT_SUB" in
+      switch|checkout|fetch|pull|push|branch|status|log|diff|show|add|remote|ls-remote|rev-parse) ;;
+      *) GIT_WROTE=1 ;;
+    esac
 
     case "$GIT_SUB" in
       push)
@@ -719,7 +838,8 @@ classify_segment() {
               ;;
           esac
         done
-        if [ "$BRANCH_DELETE" -eq 1 ] && [ "$BRANCH_FORCE" -eq 1 ]; then
+        if [ "$BRANCH_DELETE" -eq 1 ] && [ "$BRANCH_FORCE" -eq 1 ] \
+          && { [ "$GIT_OPTIONS" -eq 1 ] || ! is_pushed_branch_delete "$@"; }; then
           set_ask "FORCE-DELETES A BRANCH -- whether or not its commits are merged anywhere. Any commit only reachable from it becomes unreachable."
         fi
         ;;
