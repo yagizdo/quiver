@@ -262,7 +262,7 @@ Before shipping, verify the work meets standards.
 6. **Plan checkboxes updated** (if applicable).
 7. **Post-merge test suite passes** (when orchestration was used): the evidence line from item 1 covers the merged result, so do not run the command a second time for this item; all worktree branches merged with no unresolved conflicts.
 
-**These are BLOCKING -- fix all before proceeding to Phase 5.** In auto mode, a task or a post-merge failure already accepted after three failed attempts does not block: leave its failing check as it is, count the task as unfinished, and list both in the 5d summary.
+**These are BLOCKING -- fix all before proceeding to Phase 5.** In auto mode, a task or a post-merge failure already accepted after three failed attempts does not block, and neither does a task that stayed paused because it depends on one: leave the failing check as it is, count these tasks as unfinished, and list them all in the 5d summary.
 
 #### 4b -- System-wide impact check
 
