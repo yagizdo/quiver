@@ -56,6 +56,13 @@ Other cases:
 - [ ] `SKILL.md` is ASCII and under 20,000 characters.
 
 **Known gotchas:**
+- Measured 2026-12-30, Sonnet at high effort, Blender 5.3.1. The ten requests
+  without tools: routes 10 of 10; question counts 6 of 10 when Step 5 said "at
+  most three", 10 of 10 after it was rewritten per request type (the four failed
+  rows run once more). Two whole headless runs (chest, courtyard): `brief`,
+  blockout, `check` on the last version and `final` all ran, 2 and 3 rounds,
+  under 1 dollar each. Neither had the Blender MCP server or a user to answer.
+- Both whole runs read parts of `check_asset.py` before building.
 - `final` refuses after any change to `brief.json` or to the round's .blend
   until `check` runs again.
 - The script counts only its own problems toward the round limit. A `not met`
