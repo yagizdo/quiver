@@ -218,7 +218,7 @@ The dispatch is a file handoff, not a paste. The task's requirements go to disk 
 
    - **The task's own text** is its whole section: title, description, acceptance criteria, and file list (Create / Modify / Test, exact paths). When a criterion or a format the task needs stands in another section of the plan, copy those lines too. When the run has no plan file there is nothing to copy: type that task's slice of the task description and the file list resolved for it in place of the first `sed`. Either way the brief is the subagent's only source of requirements.
    - **The `Test command:` line** carries the test value `skills/work/SKILL.md` Phase 2.5 resolved under `#### Resolve the verification command`. The line is always present -- `none` with its reason is a value, and a brief with no such line tells the subagent nothing. The resolution and evidence rules are in `skills/verification/SKILL.md`; this file copies only the restatement. The test-first cycle and the red-step evidence form the `TDD` line carries are in `skills/tdd/SKILL.md`, read the same way.
-3. **Check each brief** instead of reading it back whole. `grep -nE '^#{1,6} |^Test command:' "<brief>"` must show this task's title first, one `Test command:` line, then the headings of `shared.md`, and no other task's title. `grep -B 4 '^Test command:' "<brief>"` must show the last lines of the task's section. A wrong range shows up in one of the two: correct it and build the brief again.
+3. **Check each brief** instead of reading it back whole. `grep -nE '^#{1,6} |^Test command:' "<brief>"` must show this task's title first (for a joined set, the title of each of its tasks, in plan order), one `Test command:` line, then the headings of `shared.md`, and no other task's title. `grep -B 4 '^Test command:' "<brief>"` must show the last lines of the task's section. A wrong range shows up in one of the two: correct it and build the brief again.
 4. Delete any existing `task-<N>-report.md` for this task number, then confirm it is gone (L3). The report path is fixed per task, so on a resumed or retried run a report from the previous attempt is already there; leaving it would let the orchestrator read a stale report as if the new subagent had written it. The delete is the entire mitigation for that hazard, so an unverified delete reintroduces the defect it exists to close.
 
 **Part 2 -- the dispatch prompt.** The prompt carries no plan prose. Its context section is exactly three items -- the plan preamble, other tasks' text, and summaries of completed tasks are all excluded:
@@ -390,12 +390,6 @@ Orchestrating {N} tasks across {M} execution groups.
 Print the dependency graph using the format shown in "Reporting the Graph" above, then announce dispatching the first group.
 
 ### During Execution
-
-Each task transitions through:
-
-```
-PENDING → IN_PROGRESS → DONE | BLOCKED | FAILED
-```
 
 When a group completes, announce it before dispatching the next:
 
