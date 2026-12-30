@@ -79,7 +79,7 @@ If a feature only works inside a pipeline (requires prior skill X to have run), 
 
 ## Known Gotchas
 
-- Write `/quiver:review`, `/quiver:design`, `/quiver:ship`, and `/quiver:flow` namespaced wherever a user is told what to type. Measured on Claude Code 2.1.267, bare `/review` runs the bundled reviewer and bare `/design` runs Claude Design; a bundled `/ship` commits, pushes, and opens a pull request. `flow` is namespaced for consistency. Renaming was declined. Overlay docs (`.opencode/`, `.codex-plugin/`) keep the bare names, and a test parses them as skill names.
+- Write `/quiver:review`, `/quiver:design`, `/quiver:ship`, and `/quiver:flow` namespaced wherever a user is told what to type. Measured on Claude Code 2.1.267, bare `/review` runs the bundled reviewer and bare `/design` runs Claude Design; a bundled `/ship` commits, pushes, and opens a pull request (from its docs; what bare `/ship` runs beside this plugin is not measured). The other 18 skill names of that time collided with nothing. `flow` is namespaced for consistency. Renaming was declined. Overlay docs (`.opencode/`, `.codex-plugin/`) keep the bare names, and a test parses them as skill names.
 - `.gitignore` ignores `docs/` at any depth, so a test under `tests/docs/` never reaches CI. Check `git check-ignore` before adding a directory.
 - The PreToolUse guard catches accidents. It is not a security boundary; read the comments in `hooks/scripts/pre-tool-use-guard.sh` before editing its classifier.
 - These shared strings break with no error on a rename: `## Global Constraints` (`plan`, `work` and its orchestrator, `review`, `ship`), and `**Provides:**` and `blockedBy` (written by `plan`, `blockedBy` also by `ship`; read by the orchestrator).
