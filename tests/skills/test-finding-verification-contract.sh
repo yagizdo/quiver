@@ -9,8 +9,8 @@
 #                                                    `Verification: confirmed --`,
 #                                                    `Verification: unverified --`, and the
 #                                                    `refuted-by-verification` classification
-# and binds the report lines to their two readers: skills/work/SKILL.md 4c (scope rule, and
-# 4d skipping the verifier) and skills/report-check/SKILL.md (keeps the line on a rewrite).
+# and binds the report lines to their two readers: skills/work/SKILL.md 4c (scope rule)
+# and skills/report-check/SKILL.md (keeps the line on a rewrite).
 #
 # A verdict token renamed on one side and not the other raises no error: Step 3.3 finds no
 # verdict it recognizes, every finding stays in the report unmarked, and that reads exactly
@@ -127,14 +127,13 @@ else
 fi
 
 # --- 6. Report consumers ---
-# /work 4c reads `Verification: confirmed` to decide scope, and 4d must skip the verifier;
+# /work 4c reads `Verification: confirmed` to decide scope;
 # /report-check rewrites findings in a saved report and must keep their `Verification:` line.
 # A rename here leaves /work fixing refuted or unchecked findings with no error.
 echo ""
 echo "=== 6. The report consumers carry the new lines ==="
 
 assert_in "$WORK" 'Verification: confirmed' "work skill 4c names 'Verification: confirmed'"
-assert_in "$WORK" 'skips `finding-verifier`' "work skill 4d skips finding-verifier"
 assert_in "$REPORT_CHECK" 'Verification:' "report-check skill names the 'Verification:' line"
 
 # --- 7. No caller gives the review flag as its reason ---

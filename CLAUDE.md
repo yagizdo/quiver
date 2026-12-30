@@ -13,7 +13,7 @@ Dependencies: `bash`, `claude` CLI.
 - **`skills/`** -- 25 skill directories, each with `SKILL.md` and `TEST-PLAN.md`. A `SKILL.md` is a self-contained prompt; the reference files that `work` and `review` keep beside theirs are read at the step that needs them. Its `name` field doubles as the slash invocation.
 - **Reference skills** -- `verification`, `tdd`, `code-navigation`, and `local-files` are read by other skills, never invoked. The non-prompt code in `skills/` is `server.py` in `visual-companion` and `check_asset.py` in `3d-asset`.
 - **Skills that call skills** -- `/quiver:ship` runs phase after phase through `/work` and `quiver:review` and opens no pull request. `/quiver:flow` carries one piece of work across sessions through `/work`, `quiver:review`, `/commit`, and `/create-pr`, and reads parts of `/plan` and ship by path.
-- **`agents/`** -- 21 agent definitions in `review/`, `research/`, `debug/`, and `workflow/`: persona prompts spawned as subagents.
+- **`agents/`** -- 16 agent definitions in `review/`, `research/`, `debug/`, and `workflow/`: persona prompts spawned as subagents.
 - **`hooks/`** -- `hooks.json` registers four hooks, implemented in `scripts/`: PreToolUse (destructive command guard), PreCompact and PostCompact (handover), SessionStart (skill routing block).
 - **`install.sh`** -- symlinks a clone into runtimes with no plugin manager. It stays at the repo root, because `.gitignore` drops `/scripts/`.
 - **External MCP** -- Context7 (`plugin.json` > `mcpServers`) gives review agents current library docs.

@@ -10,7 +10,7 @@
 **Expected behavior:**
 1. Skill picks the first matching review mode (PR/MR URL, branch diff, uncommitted) and announces it.
 2. Skill builds the Diff Manifest (Step 1.5) classifying every changed file (`PROMPT`, `SCRIPT`, `CONFIG-APP`, `CONFIG-MANIFEST`, `CODE`, `DOCS`).
-3. Skill runs navigation detection (Step 1.75) and dispatches all qualifying agents in a single response (parallel) with the agent context including Diff Manifest, scope reminders, `codegraph_available`, and `lsp_available`.
+3. Skill runs navigation detection (Step 1.75) and dispatches all qualifying agents in a single response (parallel) with the agent context including Diff Manifest, scope reminders, and `lsp_available`.
 4. Skill detects existing review reports for the same branch and switches to re-review mode with delta-only scope when a previous report is found.
 5. Skill synthesizes findings (deduplicate, subsumption, severity normalization, false-positive filters, then the split between findings that would hold up a merge and notes) and writes `review-<timestamp>.md` to the configured output directory; with `--terminal`, prints inline instead.
 6. Skill optionally posts the report as a PR comment when `--comment-pr` is set or the user opts in interactively.

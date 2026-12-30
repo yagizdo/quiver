@@ -85,7 +85,7 @@ Group agents by role. Current categories:
 - **Review** — code review, security, performance
 - **Research** — docs, git history, best practices
 - **Workflow** — automation, linting, bug reproduction
-- **Debug** -- code tracing, logs, regressions, environment, fix review
+- **Debug** -- fix review
 
 ```markdown
 ## Agents

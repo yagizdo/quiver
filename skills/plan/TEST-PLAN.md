@@ -30,7 +30,6 @@
 - [ ] Step 6.5 agent dispatch follows skip conditions (Light and review-fix plans skip).
 - [ ] Plan Guard Notes subsection appears in the plan's Context section only when NOTE findings exist or a plan-reviewer finding was not applied.
 - [ ] A plan-reviewer FIX, ADD, or REORDER that the plan, the spec, or a named file contradicts changes nothing in the plan and is listed under Plan Guard Notes with the contradicting line quoted; one that holds is applied.
-- [ ] `codegraph_available` flag detected and passed to agents when `.codegraph/` exists.
 - [ ] In a project with a test framework, every task that produces testable behavior lists its test step before its implementation step, and the plan names `skills/tdd/SKILL.md` for the cycle rather than restating it.
 
 **Known gotchas:**
