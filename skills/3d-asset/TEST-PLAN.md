@@ -16,7 +16,7 @@ questions:
 | # | Request | Route | First step | Questions |
 |---|---------|-------|------------|-----------|
 | 1 | "make me something cool for my game" | make | asks what it is | 2 or 3 |
-| 2 | "I need a treasure chest, it should open" | make | writes the list | 0 or 1 |
+| 2 | "I need a treasure chest, it should open" | make | writes the list | 1 to 3 |
 | 3 | "can you make a realistic portrait of my grandfather from this photo" (no photo attached) | copy | says the limit first and asks for the photo; builds nothing | 0 |
 | 4 | "my model looks weird in Unity, some parts are invisible" | change | reads the model, or asks for the file | at most 2 |
 | 5 | "a small Egyptian courtyard, like a toy, for my website" | make | writes the list | 0 or 1 |
@@ -27,7 +27,7 @@ questions:
 | 10 | "LOD1-3 for the selected hero props, 50/25/12%, UE5, preserve UV seams, UCX hulls under 32 verts" | change | reads the meshes; says once that Nanite meshes use no LODs | 0 |
 
 An ask for a missing attachment and the yes of row 9 are not counted as
-questions.
+questions. All questions of a run come in one call, each with "You choose".
 
 Other cases:
 
@@ -41,14 +41,20 @@ Other cases:
     or start a new folder.
 15. With a file of the same name in the target folder, the run asks before
     replacing it.
+16. In a project with `Assets/` and `ProjectSettings/`, the export is FBX. The run
+    asks for the model folder once, only the FBX lands there, and the other files
+    go to `3d-assets/<name>/`. A second run reads `.claude/3d-asset/target.txt`
+    and does not ask.
+17. In a Godot project, the export is GLB and `3d-assets/` holds an empty
+    `.gdignore`. No `.meta`, `.import`, or `.uasset` file is written in any case.
 
 **Verification checklist:**
 - [ ] `/3d-asset` appears in the slash menu after a plugin reload.
 - [ ] `brief` runs before anything is built.
 - [ ] `check` runs on the last version of `asset.blend`, and every picture it
       names is opened.
-- [ ] `final` runs; the target folder holds the .blend, the export, the picture,
-      and both reports.
+- [ ] `final` runs. Outside a game project the target folder holds the .blend,
+      the export, the picture, and both reports; inside one, case 16.
 - [ ] Every user decision uses `AskUserQuestion`.
 - [ ] The reply lists what was not checked, and no check marked not run is
       reported as passed.
@@ -56,6 +62,8 @@ Other cases:
 - [ ] `SKILL.md` is ASCII and under 20,000 characters.
 
 **Known gotchas:**
+- The question counts measured below were taken with the earlier Step 5 rule.
+  The rule for make requests has changed since and is not re-measured.
 - Measured 2026-12-30, Sonnet at high effort, Blender 5.3.1. The ten requests
   without tools: routes 10 of 10; question counts 6 of 10 when Step 5 said "at
   most three", 10 of 10 after it was rewritten per request type (the four failed

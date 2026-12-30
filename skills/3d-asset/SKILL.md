@@ -158,7 +158,8 @@ Write `<work>/brief.json`. Fields:
 
 - `route`: `make`, `change`, `copy`. `use`: `game`, `web`, `picture`, `print`.
   `kind`: `said`, `assumed`, `taste`. `null` means no limit; `export` is `null`
-  only for `picture`. Export GLB for game and web, STL for print, FBX when asked.
+  only for `picture`. Export GLB for game and web, STL for print, FBX when asked;
+  a game project (below) overrides this.
 - `check`: `exists`, `count`, `size`, `contact`, `frame`, `hidden`, `buried`,
   `faces`, `scale`, `loose`, `images`, `triangles`, `export` (the script measures
   these), `facts` (a number from the report), `picture` (needs `view`: `main`,
@@ -166,6 +167,12 @@ Write `<work>/brief.json`. Fields:
 - A part is one or more objects, or one vertex group. `count` is how many there
   are. `on` is what it rests on: `ground`, a part name, or `null`. `closed` is
   false for a flat sheet such as a leaf.
+
+A **game project** is a project root with one of these. Its format is `export`,
+unless the user named another:
+
+- `Assets/` and `ProjectSettings/` (Unity), or a `*.uproject` file (Unreal): FBX.
+- `project.godot` (Godot), or a `package.json` that depends on `three`: GLB.
 
 The list for "I need a treasure chest, it should open":
 
@@ -200,32 +207,29 @@ mentions, add an item for each one that asks for something.
 
 ## Step 5 -- Questions
 
-Ask little. Decide each open point yourself; Step 6 shows the choices that show,
-and the user can change any of them. A question is earned only when two likely
-answers lead to a different object and a wrong guess costs a rebuild.
+Most people have not pictured the result yet. Ask once, with no second round,
+and decide the rest yourself.
 
 How many, by request:
 
-- **It names the thing** ("a treasure chest", "a toy courtyard"): none, or one.
-  Its look, style, contents, and use are yours to decide.
-- **It names no thing** ("something cool"): two or three.
-- **It changes something that exists:** none, or one. The file answers the rest.
-  When the target and the rule are given (rename with a prefix, set percentages),
-  ask none.
+- **Make:** up to three: where it will be used, how it should look, what moves.
+  Skip what the request says. When it names no thing ("something cool"), ask what
+  it is first.
+- **Change or copy:** none, or one, only when two likely answers lead to a
+  different object and a wrong guess costs a rebuild. The file or picture answers
+  the rest. When the target and the rule are given (rename with a prefix, set
+  percentages), ask none.
 
 When you ask, make one `AskUserQuestion` call. Each option says in one line what
-it leads to. Put the recommended answer first and include "You choose". Take them
-in this order:
-
-1. What it is for.
-2. How it should look.
-3. The one open point whose wrong guess costs a rebuild.
+it leads to. Put the recommended answer first and include "You choose" in every
+question.
 
 Triangles, texture size, UVs, file format, and axis are yours to decide, and so
 is how much the person knows: ask about neither.
 
 Put the answers into `answers` and the items, then run `brief` again. A value the
-user left to "You choose" stays `assumed`.
+user left to "You choose" stays `assumed`. Before the build, say in one line what
+you decided without asking, so the user can correct it.
 
 ## Step 6 -- "I Decided These for You"
 
@@ -337,10 +341,22 @@ Run `final` for that round. When it refuses, supply what its lines name. Use
 `--accept "<reason>"` only when the evidence cannot be had, such as a computer
 that renders no pictures; the reason goes into the report.
 
-The target folder is the one the user named, else the project's folder for
-models, else `3d-assets/<name>/`. Ask with `AskUserQuestion` before replacing an
-existing file. Copy the files in `<work>/deliver/` there, then list the folder to
-confirm they arrived.
+When the user named a folder, or this is no game project (Step 4), copy the files
+in `<work>/deliver/` to that folder, else the project's folder for models, else
+`3d-assets/<name>/`.
+
+In a game project with no folder named, only the export goes into the game:
+
+1. The model folder is the line in `.claude/3d-asset/target.txt`. Without that
+   file, ask once with `AskUserQuestion`, an existing model folder first, and
+   save the answer there.
+2. Copy the export into it, and the other files in `<work>/deliver/` into
+   `3d-assets/<name>/`. In Godot, also put an empty `.gdignore` in `3d-assets/`.
+3. Never write `.meta`, `.import`, or `.uasset` files. For Unreal, say that the
+   model may need an import in the editor.
+
+Ask with `AskUserQuestion` before replacing an existing file. List each folder to
+confirm the files arrived.
 
 Reply in this order, in plain words:
 
