@@ -158,7 +158,8 @@ Write `<work>/brief.json`. Fields:
 
 - `route`: `make`, `change`, `copy`. `use`: `game`, `web`, `picture`, `print`.
   `kind`: `said`, `assumed`, `taste`. `null` means no limit; `export` is `null`
-  only for `picture`. Export GLB for game and web, STL for print, FBX when asked.
+  only for `picture`. Export GLB for game and web, STL for print, FBX when asked;
+  a game project (below) overrides this.
 - `check`: `exists`, `count`, `size`, `contact`, `frame`, `hidden`, `buried`,
   `faces`, `scale`, `loose`, `images`, `triangles`, `export` (the script measures
   these), `facts` (a number from the report), `picture` (needs `view`: `main`,
