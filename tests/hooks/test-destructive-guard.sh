@@ -693,6 +693,18 @@ else
   pass "1000 quoted targets behind bash -c classified in under 5s (${ELAPSED}s)"
 fi
 
+# One long quoted word once cost 20s at 8000 bytes; the hook then timed out and never asked about
+# the src behind it.
+BIG="rm -rf \"$(awk 'BEGIN{for(i=0;i<20000;i++) printf "a"}')\" src"
+START="$(date +%s)"
+run_case "$BIG" ask > /dev/null
+ELAPSED="$(( $(date +%s) - START ))"
+if [ "$ELAPSED" -ge 5 ]; then
+  fail "a 20000 byte quoted word took ${ELAPSED}s -- at or over the 5s timeout"
+else
+  pass "a 20000 byte quoted word classified in under 5s (${ELAPSED}s)"
+fi
+
 echo ""
 echo "================================"
 if [ $EXIT -eq 0 ]; then

@@ -212,6 +212,16 @@ record_temp() {
   fi
 }
 
+# TT is the word without its quotes. bash 3.2 takes over 20s for ${//} on an 8000 byte word, past
+# the 5s timeout in hooks/hooks.json, so a long word goes through tr.
+strip_quotes() {
+  if [ "${#1}" -le 1024 ]; then
+    TT="${1//[\"\']/}"
+  else
+    TT="$(printf '%s' "$1" | tr -d "\"'")"
+  fi
+}
+
 # A temp root holds disposable output by definition, and AI tools write and delete scratch output
 # there on most long tasks -- a prompt on each one gets approved unread, and then the prompt on a
 # project delete does too. A target strictly below a temp root, or a $NAME / ${NAME} target whose
@@ -221,7 +231,7 @@ record_temp() {
 # '$SP' in single quotes is a file literally named $SP and normalize_target would hide that.
 is_temp_target() {
   case "$1" in \'\$*) return 1 ;; esac
-  TT="${1//[\"\']/}"
+  strip_quotes "$1"
   case "$TT" in *..*|*[\*\?\[]*|*//*) return 1 ;; esac
   case "$TT" in
     "$MKTEMP_OUT") WHOLE_ONLY=1; return 0 ;;
@@ -304,7 +314,7 @@ is_own_worktree_target() {
   if [ -z "$WORKTREE" ]; then
     return 1
   fi
-  TT="${1//[\"\']/}"
+  strip_quotes "$1"
   case "$TT" in
     "$WORKTREE"/*) TT="${TT#"$WORKTREE"/}" ;;
     /*) return 1 ;;
@@ -321,7 +331,7 @@ is_own_worktree_target() {
 # session's scratch output. The part up to scratchpad/ must be spelled out, and a path part that
 # starts with a dot may not hold a glob, because .* matches "..".
 is_scratchpad_glob() {
-  TT="${1//[\"\']/}"
+  strip_quotes "$1"
   case "$TT" in
     /private/tmp/claude-*/scratchpad/?*|/tmp/claude-*/scratchpad/?*) ;;
     *) return 1 ;;
