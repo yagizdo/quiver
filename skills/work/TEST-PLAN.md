@@ -60,7 +60,7 @@
 
 **Known gotchas:**
 - Phase 4c parses the synthesized report format from the review skill; the SYNC comment must stay paired with the matching marker in `skills/review/synthesis.md`, section `## Synthesized report structure`.
-- When 3 or more tasks are left after joining, or a ledger for the plan exists, the orchestrator (`skills/work/orchestrator.md`) replaces Phase 3; do not run Phase 3's TodoWrite loop alongside it.
+- When 3 or more tasks are left after joining, or a ledger for the plan exists, the orchestrator (`skills/work/orchestrator.md`) replaces Phase 3; do not run Phase 3's task loop alongside it.
 - `git add .` is banned; always stage explicit file paths.
 - The orchestration workspace survives a blocked, failed, or cancelled run on purpose -- that is what makes the next invocation resumable.
 - The ledger, not the printed progress table, is the authority after a compaction.

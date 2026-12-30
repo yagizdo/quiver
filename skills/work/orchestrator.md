@@ -133,7 +133,7 @@ The graph is built from the plan's file lists only. An edit a subagent reports o
 `skills/work/SKILL.md` Phase 2.5 decides which tasks are joined. A set is one node in the graph: one agent, one worktree, one branch, one brief, one report. It waits for everything its tasks wait for outside the set, and whatever waits for one of its tasks waits for the set. For file names and the prompt, `<N>` is its lowest task number.
 
 - **Brief:** each task's own text in plan order, one copied line range per task, each under its own title with its own file list and acceptance criteria. The other brief items appear once.
-- **Tracking:** `TaskCreate` and `TaskUpdate` keep one entry per plan task, and all entries of a set change together, because `/work` 4a and 4c read them per task. The group announcement and the end tables list each task too.
+- **Reporting:** the group announcement and the end tables list each task of the set.
 - **Ledger:** the `dispatched` line lists every task number. On DONE, append one `complete` line per task, all with the same branch and commits. The branch merges once; then append one `Task <N>: merged` line per task, and read them all back before Worktree Cleanup.
 - **Blocked or failed:** on a returned `STATUS | BLOCKED` or `STATUS | FAILED`, append no line and do not merge. Print `Tasks <numbers> did not finish together. Running them one at a time.`, add `The unfinished attempt is in <path>.` only when the completion notification names a path, and dispatch the tasks separately, in plan order, each with its own brief and as its own group, before the next group. Before the first of those dispatches, append one `dispatched` line for each task of the set, each listing that task alone, and read them back, so an interrupted run does not join them again. From then on each is an ordinary task and is not joined again in this run. Without this, one failing task takes the finished ones with it.
 - **Done but not found:** the two DONE returns that Result Collection turns into BLOCKED (git cannot find the commit; changes left uncommitted) are not split. The user is asked, with one `blocked` line per task.
@@ -280,8 +280,7 @@ Anything beyond these lines is ignored. The detail belongs in the report file, w
 For each execution group, in order:
 
 1. **Build the briefs:** For each task in the group, build and check its `task-<N>-brief.md` and delete any stale `task-<N>-report.md`, per Prompt Template Part 1, before the group dispatches.
-2. **Create tracking entries:** Call `TaskCreate` for each task in the group, recording task title, status `IN_PROGRESS`, and assigned group number.
-3. **Spawn agents:** For each task, spawn one Agent with:
+2. **Spawn agents:** For each task, spawn one Agent with:
    - `subagent_type="general-purpose"`
    - `isolation="worktree"` (each agent works in its own git worktree)
    - `run_in_background=true`
@@ -290,11 +289,10 @@ For each execution group, in order:
    `isolation="worktree"` does not reliably cut the worktree from the branch this run is working on. Measured on Claude Code 2.1.233: with the working branch four commits ahead of `master`, a freshly spawned agent's worktree `HEAD` was `master`. Every ref is still readable from inside the worktree because the object store is shared, so the sync in the prompt template's instruction 1 is what puts the agent on the right base. Without it a Group 1 agent reads the pre-run state of every file Group 0 wrote -- it will not fail, it will silently build against stale content and report commits on a base the orchestrator never merges from. Measured again on Claude Code 2.1.289, a Group 1 worktree's `HEAD` was already the working branch's tip before any sync, so the base depends on the Claude Code version and the sync stays.
 
    The sync is `git switch -C`, not `git reset --hard`. Quiver's own PreToolUse guard answers `ask` for `reset --hard` because it reads only the command string and cannot see that a fresh worktree has nothing to discard: an interactive run then stops every agent on a prompt, and a headless run under `claude -p` denies the call and the agent improvises. Measured on 2.1.289, both ways. `switch -C` resets the worktree branch to the working branch without discarding local changes, works when the default branch has moved since the working branch was cut (where `git merge --ff-only` aborts), fails on a working branch that does not resolve, and the guard stays silent on it.
-4. **Record the dispatch:** Append `Group <G>: dispatched (<task numbers>)` to the ledger and read the file back to confirm the line landed. `TaskCreate` remains the live in-session view and the ledger is the durable record; the two are complementary, not redundant, and neither replaces the other.
-5. **Wait for group completion:** Wait for all agents in the current group to finish. Never call `ScheduleWakeup` as a fallback in case a notification is missed -- the harness always notifies on completion, and a fallback wakeup past the 5-minute prompt-cache TTL forces a full-context reprocess for no benefit.
-6. **Process results:** Collect each agent's output and determine status (see Result Collection below).
-7. **Update tracking:** Call `TaskUpdate` for each task with its final status.
-8. **Merge, then proceed to next group:** Run Section 3's Per-Branch Merge for this group's branches now, not at the end of the run -- the next group's agents sync onto the working branch and can only see what has landed on it. Then, if all tasks in the current group are DONE or if independent tasks in the next group are unblocked, move to the next group.
+3. **Record the dispatch:** Append `Group <G>: dispatched (<task numbers>)` to the ledger and read the file back to confirm the line landed.
+4. **Wait for group completion:** Wait for all agents in the current group to finish. Never call `ScheduleWakeup` as a fallback in case a notification is missed -- the harness always notifies on completion, and a fallback wakeup past the 5-minute prompt-cache TTL forces a full-context reprocess for no benefit.
+5. **Process results:** Collect each agent's output and determine status (see Result Collection below).
+6. **Merge, then proceed to next group:** Run Section 3's Per-Branch Merge for this group's branches now, not at the end of the run -- the next group's agents sync onto the working branch and can only see what has landed on it. Then, if all tasks in the current group are DONE or if independent tasks in the next group are unblocked, move to the next group.
 
 ### Result Collection
 
@@ -393,7 +391,7 @@ Print the dependency graph using the format shown in "Reporting the Graph" above
 
 ### During Execution
 
-Use `TaskCreate` and `TaskUpdate` calls to maintain real-time status. Each task transitions through:
+Each task transitions through:
 
 ```
 PENDING → IN_PROGRESS → DONE | BLOCKED | FAILED
