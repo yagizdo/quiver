@@ -15,7 +15,8 @@ Orchestration keeps its state on disk, not in the session. A run that is compact
 ```
 .claude/work/<plan-basename>/
   progress.md          -- the ledger
-  task-<N>-brief.md    -- one task's requirements, extracted from the plan
+  shared.md            -- what every brief of the run repeats, written once per run
+  task-<N>-brief.md    -- one task's requirements, copied from the plan
   task-<N>-report.md   -- that task's full report, written by the subagent
 ```
 
@@ -131,7 +132,7 @@ The graph is built from the plan's file lists only. An edit a subagent reports o
 
 `skills/work/SKILL.md` Phase 2.5 decides which tasks are joined. A set is one node in the graph: one agent, one worktree, one branch, one brief, one report. It waits for everything its tasks wait for outside the set, and whatever waits for one of its tasks waits for the set. For file names and the prompt, `<N>` is its lowest task number.
 
-- **Brief:** each task's own text in plan order, each under its own title with its own file list and acceptance criteria. The other brief items appear once.
+- **Brief:** each task's own text in plan order, one copied line range per task, each under its own title with its own file list and acceptance criteria. The other brief items appear once.
 - **Tracking:** `TaskCreate` and `TaskUpdate` keep one entry per plan task, and all entries of a set change together, because `/work` 4a and 4c read them per task. The group announcement and the end tables list each task too.
 - **Ledger:** the `dispatched` line lists every task number. On DONE, append one `complete` line per task, all with the same branch and commits. The branch merges once; then append one `Task <N>: merged` line per task, and read them all back before Worktree Cleanup.
 - **Blocked or failed:** on a returned `STATUS | BLOCKED` or `STATUS | FAILED`, append no line and do not merge. Print `Tasks <numbers> did not finish together. Running them one at a time.`, add `The unfinished attempt is in <path>.` only when the completion notification names a path, and dispatch the tasks separately, in plan order, each with its own brief and as its own group, before the next group. Before the first of those dispatches, append one `dispatched` line for each task of the set, each listing that task alone, and read them back, so an interrupted run does not join them again. From then on each is an ordinary task and is not joined again in this run. Without this, one failing task takes the finished ones with it.
@@ -176,19 +177,49 @@ A joined set is one entry in its group, such as `Tasks 2, 3 [one agent, same fil
 
 The dispatch is a file handoff, not a paste. The task's requirements go to disk as a brief; the prompt carries the path.
 
-**Part 1 -- the brief.** Before dispatching task N:
+**Part 1 -- the brief.** Plan text gets into a brief through a shell command that copies its lines, never by typing it again. `<plan>` and `<workspace>` are absolute paths, and `<plugin root>` is two folders above the "Base directory for this skill" line that came with `/work`.
 
-1. Write `.claude/work/<plan-basename>/task-<N>-brief.md` with the Write tool. It carries, in this order:
-   1. **The task's own text**, extracted from the plan -- title, description, acceptance criteria, and file list (Create / Modify / Test, exact paths) -- plus the plan header's architecture context. When the run has no plan file, the brief carries that task's slice of the task description and the file list resolved for it. Either way the brief is the subagent's only source of requirements.
-   2. **The line `Test command: <command | none (<reason>)>`**, written after the file list, copying the test value `skills/work/SKILL.md` Phase 2.5 resolved under `#### Resolve the verification command`. The line is always present -- `none` with its reason is a value, and a brief with no such line tells the subagent nothing.
-   3. **A `## Interfaces` heading, when any task in the loaded plan carries a `**Provides:**` line.** Reproduce the union of every such line from every task in the plan -- including this task's own -- under that heading, placed after the task's file list and before the `## Global Constraints` heading, each entry prefixed with its owning task number. The copy is unfiltered and does not consult the dependency graph: two tasks that agree on a signature in advance can be built simultaneously in separate worktrees and merge cleanly, so filtering the block by dependency would withhold the signature from exactly the pair that needs it while still parallel.
-   4. **No such line anywhere in the plan, or an ad-hoc run with no plan file.** The brief omits the `## Interfaces` heading entirely -- an empty heading reads as "this task has no collaborators" rather than "this plan declared none".
-   5. **A `## Global Constraints` heading, when the loaded plan carries that section.** Reproduce the section verbatim under its own `## Global Constraints` heading, placed after the task's file list.
-   6. **No such section, or an ad-hoc run with no plan file.** The brief omits the heading entirely -- an empty heading is worse than no heading because it reads as "no constraints were derived" rather than "this run has none".
-   7. **A `## Commit Messages` heading, always.** Read the `# Commit Message Generation` section of `skills/commit/SKILL.md` -- from that heading to the next `---` rule -- and reproduce its body verbatim under a `## Commit Messages` heading, placed last in the brief. It is copied at dispatch because a worktree subagent has only its brief and cannot read the plugin's skill files.
+1. **Once per run, before the first brief, also on a resumed run,** write `<workspace>/shared.md`: what every brief repeats. List the plan's headings with `grep -nE '^#{1,6} ' "<plan>"` to get the line ranges. A section ends on the line before the next heading of the same or a higher level; a heading inside a code block ends nothing. List them again after an edit that adds or removes lines in the plan.
 
-   Read the file back to confirm it was written (skill rule L3). The resolution and evidence rules are in `skills/verification/SKILL.md`; this file copies only the restatement. The test-first cycle and the red-step evidence form the `TDD` line carries are in `skills/tdd/SKILL.md`, read the same way.
-2. Delete any existing `task-<N>-report.md` for this task number, then confirm it is gone (L3). The report path is fixed per task, so on a resumed or retried run a report from the previous attempt is already there; leaving it would let the orchestrator read a stale report as if the new subagent had written it. The delete is the entire mitigation for that hazard, so an unverified delete reintroduces the defect it exists to close.
+   ```
+   {
+   sed -n '<from>,<to>p' "<plan>"
+   cat <<'EOF'
+
+   ## Interfaces
+
+   <task number>: <entry>
+
+   EOF
+   sed -n '<from>,<to>p' "<plan>"
+   printf '\n## Commit Messages\n'
+   sed -n '/^# Commit Message Generation$/,/^---$/p' "<plugin root>/skills/commit/SKILL.md" | sed '1d;$d'
+   } > "<workspace>/shared.md"
+   ```
+
+   Its parts, in this order:
+   - **The plan header's architecture context:** the header sections a task needs to understand the system, not the whole header.
+   - **A `## Interfaces` heading, when any task in the loaded plan carries a `**Provides:**` line.** This is the one part you type: the union of every such line from every task in the plan, each entry prefixed with its owning task number. The copy is unfiltered and does not consult the dependency graph: two tasks that agree on a signature in advance can be built simultaneously in separate worktrees and merge cleanly, so filtering the block by dependency would withhold the signature from exactly the pair that needs it while still parallel. With no such line anywhere in the plan, or in an ad-hoc run with no plan file, the brief omits the `## Interfaces` heading entirely -- an empty heading reads as "this task has no collaborators" rather than "this plan declared none".
+   - **The `## Global Constraints` section, when the loaded plan carries it,** copied with its heading. With no such section, or in an ad-hoc run with no plan file, the brief omits the heading entirely -- an empty heading is worse than no heading because it reads as "no constraints were derived" rather than "this run has none".
+   - **A `## Commit Messages` heading, always, last:** the body of the `# Commit Message Generation` section of `skills/commit/SKILL.md`, up to the next `---` rule. It is copied because a worktree subagent has only its brief and cannot read the plugin's skill files. When the command copies nothing, read that file and type the section.
+2. **Per task,** build `<workspace>/task-<N>-brief.md`:
+
+   ```
+   {
+   sed -n '<from>,<to>p' "<plan>"
+   cat <<'EOF'
+
+   Test command: <command | none (<reason>)>
+
+   EOF
+   cat "<workspace>/shared.md"
+   } > "<workspace>/task-<N>-brief.md"
+   ```
+
+   - **The task's own text** is its whole section: title, description, acceptance criteria, and file list (Create / Modify / Test, exact paths). When a criterion or a format the task needs stands in another section of the plan, copy those lines too. When the run has no plan file there is nothing to copy: type that task's slice of the task description and the file list resolved for it in place of the first `sed`. Either way the brief is the subagent's only source of requirements.
+   - **The `Test command:` line** carries the test value `skills/work/SKILL.md` Phase 2.5 resolved under `#### Resolve the verification command`. The line is always present -- `none` with its reason is a value, and a brief with no such line tells the subagent nothing. The resolution and evidence rules are in `skills/verification/SKILL.md`; this file copies only the restatement. The test-first cycle and the red-step evidence form the `TDD` line carries are in `skills/tdd/SKILL.md`, read the same way.
+3. **Check each brief** instead of reading it back whole. `grep -nE '^#{1,6} |^Test command:' "<brief>"` must show this task's title first, one `Test command:` line, then the headings of `shared.md`, and no other task's title. `grep -B 4 '^Test command:' "<brief>"` must show the last lines of the task's section. A wrong range shows up in one of the two: correct it and build the brief again.
+4. Delete any existing `task-<N>-report.md` for this task number, then confirm it is gone (L3). The report path is fixed per task, so on a resumed or retried run a report from the previous attempt is already there; leaving it would let the orchestrator read a stale report as if the new subagent had written it. The delete is the entire mitigation for that hazard, so an unverified delete reintroduces the defect it exists to close.
 
 **Part 2 -- the dispatch prompt.** The prompt carries no plan prose. Its context section is exactly three items -- the plan preamble, other tasks' text, and summaries of completed tasks are all excluded:
 
@@ -248,7 +279,7 @@ Anything beyond these lines is ignored. The detail belongs in the report file, w
 
 For each execution group, in order:
 
-1. **Write the briefs:** For each task in the group, write its `task-<N>-brief.md` and delete any stale `task-<N>-report.md`, per Prompt Template Part 1. Both writes are read back before the group dispatches.
+1. **Build the briefs:** For each task in the group, build and check its `task-<N>-brief.md` and delete any stale `task-<N>-report.md`, per Prompt Template Part 1, before the group dispatches.
 2. **Create tracking entries:** Call `TaskCreate` for each task in the group, recording task title, status `IN_PROGRESS`, and assigned group number.
 3. **Spawn agents:** For each task, spawn one Agent with:
    - `subagent_type="general-purpose"`
@@ -288,7 +319,7 @@ The git check on a DONE return exists because the orchestrator has written a `co
 - A joined set that returns BLOCKED or FAILED is split first, as Section 1 Step 3 says, before any rule below, the auto-mode acceptance included.
 - All tasks that have a direct or transitive dependency on a BLOCKED/FAILED task are paused — they do not dispatch.
 - Tasks in the same or later groups that are independent of the failed task continue normally.
-- **A blocker the brief or the plan already settles gets one more dispatch, not a question.** Rewrite the brief with the line `Answer to an earlier blocker: "<quoted line>" (<brief or plan>)` directly under the task's own text, delete the old report as Prompt Template Part 1 item 2 describes, print `Task <N> stopped on a question the plan already answers. Running it again.`, and dispatch the task again. Append no `blocked` line; the ledger gets one only when the user is asked. A line settles the question only when the task can go on without breaking anything the brief fixes. A line that repeats the `## Interfaces` signature or the Global Constraint the task says it has to break settles nothing, and neither does one that can be read two ways. A failed worktree sync, a DONE return git cannot find, and a DONE return with uncommitted files are not questions and never take this path. A brief that already carries an `Answer to an earlier blocker:` line has had its second run.
+- **A blocker the brief or the plan already settles gets one more dispatch, not a question.** Build the brief again with the same command and the line `Answer to an earlier blocker: "<quoted line>" (<brief or plan>)` directly under the task's own text, delete the old report as Prompt Template Part 1 item 4 describes, print `Task <N> stopped on a question the plan already answers. Running it again.`, and dispatch the task again. Append no `blocked` line; the ledger gets one only when the user is asked. A line settles the question only when the task can go on without breaking anything the brief fixes. A line that repeats the `## Interfaces` signature or the Global Constraint the task says it has to break settles nothing, and neither does one that can be read two ways. A failed worktree sync, a DONE return git cannot find, and a DONE return with uncommitted files are not questions and never take this path. A brief that already carries an `Answer to an earlier blocker:` line has had its second run.
 - Every other BLOCKED task, a second BLOCKED on the same task, and a FAILED task are the user's: the orchestrator reports the situation and waits for guidance before retrying paused tasks.
 - In auto mode (`skills/work/SKILL.md` Arguments), a FAILED task is not waited on: print `Task <N>: still failing after 3 attempts -- accepted`, keep its dependents paused, let independent tasks continue, and carry on to Post-Merge Validation and Phase 4 with the failed task and every paused dependent listed for the 5d summary. The ledger line stays the `failed` form -- accepted is a routing decision, not a status. A BLOCKED task that the rule above does not dispatch again waits in auto mode too: its answer changes what gets built, and auto mode answers no such question.
 
