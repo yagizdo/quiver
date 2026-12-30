@@ -5,7 +5,7 @@
 #   skills/create-pr/SKILL.md -- Step 4 takes flow's options into its question, and Step 5
 #                                ends /create-pr with a continuation line.
 #   skills/commit/SKILL.md    -- the output, cancelled or not, ends with the same line.
-#   skills/work/SKILL.md      -- 4d and 5b each say what changes when flow started the
+#   skills/work/SKILL.md      -- 5b says what changes when flow started the
 #                                run, and the argument hint names --no-commit.
 #   skills/flow/SKILL.md      -- the handoff fields, the flags it passes, and the steps
 #                                and /quiver:ship stages it reads by name.
@@ -70,7 +70,6 @@ done
 
 assert_in_range "$CREATE_PR" '## Step 5 -- Output' '# ' 'follow its continuation step' "create-pr Step 5 says 'follow its continuation step'"
 assert_in "$COMMIT" 'follow its continuation step' "commit says 'follow its continuation step'"
-assert_in_range "$WORK" '#### 4d -- ' '#### 4e -- ' '/quiver:flow' "work 4d names /quiver:flow"
 assert_in_range "$CREATE_PR" '## Step 4 -- Present' '## Step 5 -- Output' '/quiver:flow' "create-pr Step 4 names /quiver:flow"
 assert_in_range "$WORK" '#### 5b -- ' '#### 5c -- ' '/quiver:flow' "work 5b names /quiver:flow"
 if grep -qE '^argument-hint:.*--no-commit' "$WORK"; then

@@ -17,7 +17,7 @@ To try your changes in Claude Code without installing them, start a session with
 claude --plugin-dir /path/to/quiver
 ```
 
-For OpenCode, `./install.sh` symlinks the clone into place, so every edit is live. Cursor and the Codex CLI have their own plugin managers; see [Installation](README.md#installation) in the README.
+For OpenCode, `./install.sh` symlinks the clone into place, so every edit is live. The Codex CLI has its own plugin manager, and Cursor reads a Claude Code install or a clone of its own; see [Installation](README.md#installation) in the README.
 
 ## Tests
 

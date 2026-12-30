@@ -53,7 +53,7 @@ After the quality check, dispatch the `senior-reviewer` agent for a pragmatic se
      - DOWNGRADE: Change the finding's severity and move it to the correct section.
      - REWRITE: Replace the finding's recommendation text with the corrected version. It changes only the recommendation text, so the finding keeps its `Verification:` line.
      - PROMOTE: Upgrade the finding's severity and move it to the correct section. The senior-reviewer must provide justification for promotion.
-     - ADD: Insert a new finding into the appropriate severity section, with a `Disposition:` line assigned by the Step 3 item 7 rules and no `Verification:` line. New findings from senior-reviewer use the prefix SR (SR1, SR2, etc.) to distinguish them from original agent findings. The senior-reviewer must cite the file and line for each added finding.
+     - ADD: Insert a new finding into the appropriate severity section, with a `Disposition:` line assigned by the Step 3 item 7 rules and no `Verification:` line. New findings from senior-reviewer use the prefix SR (SR1, SR2, etc.) to distinguish them from original agent findings. The senior-reviewer must cite the file and line for each added finding. Treat an entry under its `### Incidental Findings` heading as an ADD, renumbered from its `SRI` id to the next free `SR` id.
    - After applying fixes, recalculate:
      - Findings overview counts in `## Review Context`
      - Disposition counts in `## Review Context`, and the `**Deferred:**` line under the fix order table

@@ -44,7 +44,7 @@ For each file significantly changed in the diff, investigate its recent history.
 
 Search project memory for constraints and past incidents relevant to the diff.
 
-1. **Memory index.** Read `.claude/MEMORY.md` (if it exists). For each memory entry referenced, check if its topic relates to any file or pattern in the diff.
+1. **Memory index.** Read `MEMORY.md` in the project's auto-memory directory, the `memory/` folder under the entry of `~/.claude/projects/` named after this project's path (if it exists). For each memory entry referenced, check if its topic relates to any file or pattern in the diff.
 2. **Relevant memories.** For memories that match, read the full memory file and extract:
    - Known constraints ("never do X because Y")
    - Past incidents ("we got burned by Z")

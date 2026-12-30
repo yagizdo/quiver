@@ -50,7 +50,8 @@ B "<work>/asset.blend" --python "<work>/stages/<number>_<stage>.py"
 
 The last line runs one of your own scripts. Exit 0: it ran, read the result. Exit
 3: the check script refused, and its last lines say what is missing. Exit 1: a
-script failed. Every run of `check_asset.py` ends with a `Next:` line; follow it.
+script failed. Every run of `check_asset.py` ends with a `Next:` line; follow it. After
+`final`, Step 10 decides which files are copied where.
 
 ## Step 1 -- Find Blender
 

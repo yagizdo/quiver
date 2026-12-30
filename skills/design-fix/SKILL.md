@@ -134,8 +134,8 @@ and go on as if no screenshot was given.
 ## Step 2 -- Resolve the Code Side
 
 Find the code that renders the resolved node. This is the only step that
-searches the codebase: resolve `codegraph_available` and `lsp_available` with
-the detection flows in `skills/code-navigation/SKILL.md`, then search under its
+searches the codebase: resolve `lsp_available` with
+the detection flow in `skills/code-navigation/SKILL.md`, then search under its
 Code Navigation Strategy. Search, in order, for: the code target named in the
 arguments, the node's name as a component or class name, the literal strings in
 its text children, and the route named in the plan's `Route:` line when a plan
@@ -216,9 +216,8 @@ component in the project, which is worse than reporting nothing.
 
 **Severity is earned, not assigned:**
 
-- **High** -- visible without measuring: a text string that differs, an element
-  present in the design and absent in the code, an element on the wrong axis or
-  in the wrong order, a color from a different token family, a hardcoded
+- **High** -- visible without measuring: a text string that differs, an
+  element on the wrong axis or in the wrong order, a color from a different token family, a hardcoded
   literal on an axis the design fills.
 - **Medium** -- right family, wrong step: `12` where the design says `16`,
   `radii.sm` where the design says `radii.md`, a font weight one step off.
@@ -253,9 +252,9 @@ Then, only when they have entries:
 
 **Zero deviations is a valid and expected result.** Print
 `> {node name} matches the design on every compared field.` and stop. Do not
-manufacture a Low finding to show the run did something. When the screenshot list
-has entries, that sentence would be wrong: print the list, then
-`> This run has nothing to fix in {node name}. Check the {K} screenshot item(s) above in the running app.`
+manufacture a Low finding to show the run did something. When Missing, Tokens, or
+the screenshot list has entries, that sentence would be wrong: print those lists,
+then `> This run has nothing to fix in {node name}. See the {K} item(s) above.`
 and stop.
 
 ## Step 5 -- Fix What the User Picks
@@ -263,7 +262,8 @@ and stop.
 Only reachable when Step 4 listed at least one deviation in the main table.
 
 Ask with `AskUserQuestion`. With three or fewer deviations, give one button per
-deviation. With more, group by severity:
+deviation plus `"None -- keep the report"`, and let the user pick several. With
+more, group by severity:
 
 Buttons: `["Fix the High ones", "Fix High and Medium", "Fix all {N}", "None -- keep the report"]`
 

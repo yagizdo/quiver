@@ -56,10 +56,10 @@ Use `<project>` as the derived name throughout the skill. With git, `<default br
 Read `$ARGUMENTS` as plain text:
 
 - `--seed <path>`: note the seed spec. `# Init` reads it. With a roadmap already on disk, print `> --seed is only read when the project has no phases yet; ignoring it.` and continue.
-- `--verify`: re-run the verify stage of the current phase -- the phase id given, else the phase `in-progress`, else the last phase in roadmap order whose status is `done` or `blocked`. With no roadmap or no such phase, print `> Nothing has been built yet. Run /quiver:ship first.` and terminate.
+- `--verify`: re-run the verify stage of the current phase -- the phase id given, else the phase `in-progress`, else the last phase in roadmap order whose status is `done` or `blocked`. With no roadmap, no such phase, or a phase whose `plan:` is `none`, print `> Nothing has been built yet. Run /quiver:ship first.` and terminate.
 - `--resume` or `--execute`: accepted and ignored. Print `> /quiver:ship now picks up where the last run stopped on its own; the flag is not needed.` and route as usual.
 - A bare token that matches a phase id in the roadmap is that phase id. With a roadmap on disk, a bare token that matches no phase prints `> No phase "<token>" in the roadmap. Phases: <id -- name, comma-separated>.` and terminates.
-- Any other text, with no roadmap on disk, is the project description `# Init` reads.
+- Any other text, with no roadmap on disk, is the project description `# Init` reads. With a roadmap on disk, text that only asks to go on with the saved phases ("start the next phase", "continue") counts as no argument, and text that only asks to check the build ("verify my build") counts as `--verify`. Any other text is not used: print `> This project's phases are already saved, so I did not use that text. Phases: <id -- name, comma-separated>. Run /quiver:ship to go on with the next one.` and terminate.
 
 ## Step 1 -- Route
 
@@ -85,9 +85,18 @@ Read `.claude/ship/roadmap.md` at the project root with the Read tool. When it e
 
 Record each answer under `## Decisions` with `(user, <date>)`. On any "Keep it stopped", leave `status: blocked` and terminate. Otherwise resume the phase at `verify`. A phase the fix stage stopped keeps `stage: fix` and asks its own question again when resumed, so it skips this one.
 
+**Before resuming or re-checking a phase, check the branch.** This covers `--verify` too. When the phase's `branch:` is not `none` and is not the current branch, its checks, its review and its commit list would read another branch's code. Ask with `AskUserQuestion`:
+
+> Phase <id> was built on the branch <branch>, but this session is on <current branch>. Checking it here would test the wrong code. What should happen?
+
+- "Switch to <branch>" -- I switch to that branch and go on with the phase there.
+- "Stop" -- Nothing runs. Switch branches yourself, then run /quiver:ship again.
+
+On "Switch", run `git switch <branch>`; when git refuses, print its message and terminate. On "Stop", terminate. Without git this check is skipped.
+
 **Before resuming, re-derive the stage from the artifacts.** A turn can end on a callee's summary before ship wrote the next stage, so the recorded stage can lag. Check in order and move the stage forward, with a `## Log` line for each move:
 
-1. Recorded `build`, and the file in `plan:` has frontmatter `status: completed` (`/work` Phase 5c sets it): the build is done. Record `branch:` as the current branch and resume at `verify`.
+1. Recorded `build`, and the file in `plan:` has frontmatter `status: completed` (`/work` Phase 5c sets it): the build is done. When `branch:` is still `none`, record the current branch and print `> I have no record of the branch phase <id> was built on, so I am checking it on <branch>.`; then resume at `verify`.
 2. Recorded `fix`, `fix_rounds: 0`, and the file in `fix_plan:` has frontmatter `status: completed`: the fix round is done. Set `fix_rounds: 1` and resume at `verify`.
 3. Recorded `review`, and a `review-*.md` in `.claude/reports/` whose `## Review Context` carries `- **Branch**:` equal to the current branch and `- **HEAD at review**:` equal to `git rev-parse --short HEAD`: the review is done. Record that path in `review_report:` and resume at `fix`.
 
@@ -193,7 +202,7 @@ Runs once per project, when Step 1 finds no roadmap. It splits the project into 
 
 ## Init 1 -- Read what exists
 
-Read the project description from `$ARGUMENTS`, the `--seed` spec when one was given (stack, services, data model, any acceptance criteria present), and the project instructions (`CLAUDE.md`, `AGENTS.md`, or equivalent). When the project root holds a file other than `.git/`, `.claude/` and Markdown files, dispatch `quiver:code-navigator` with the code-navigator block in `skills/plan/SKILL.md` Step 3, the description as its task, and `codegraph_available` and `lsp_available` resolved as `skills/plan/SKILL.md` Step 2.5 describes; on an empty root it returns nothing, so dispatch nothing. Wait for the completion notification; never schedule a wakeup as a fallback.
+Read the project description from `$ARGUMENTS`, the `--seed` spec when one was given (stack, services, data model, any acceptance criteria present), and the project instructions (`CLAUDE.md`, `AGENTS.md`, or equivalent). When the project root holds a file other than `.git/`, `.claude/` and Markdown files, dispatch `quiver:code-navigator` with the code-navigator block in `skills/plan/SKILL.md` Step 3, the description as its task, and `lsp_available` resolved as `skills/plan/SKILL.md` Step 2.5 describes; on an empty root it returns nothing, so dispatch nothing. Wait for the completion notification; never schedule a wakeup as a fallback.
 
 With no description, no seed, and no source, print `> Tell me what to build: /quiver:ship "<a sentence or two about the project>"` and terminate.
 
@@ -254,7 +263,15 @@ Runs one phase, the one Step 1 picked, from the stage its file records.
 
 Every stage ends by writing the next `stage:` value and one `## Log` line (`- <YYYY-MM-DD HH:MM> <stage>: <one line>`) to the phase file, then starts the next stage in the same turn. The stage names are for the file: no status line and no question names a stage. Every phase-file write is read back (L3).
 
-**Starting a phase.** When the phase is `pending`, set `status: in-progress` in its file and in the roadmap row, and set the roadmap's `## Now` line. When a phase in `depends_on` has a `branch:` that is not merged into `<default branch>` (`git branch --merged <default branch>` does not list it), print `> Phase <dep id> is not merged yet, so this phase continues on the current branch, <branch>.` Ship never merges or rebases.
+**Starting a phase.** When the phase is `pending`, set `status: in-progress` in its file and in the roadmap row, and set the roadmap's `## Now` line. When a phase in `depends_on` has a `branch:`, check that its work is in the current branch: `git merge-base --is-ancestor <dep branch> HEAD` exits 0. When it is, print nothing. When it is not, or the branch no longer exists, and `gh pr view <dep branch> --json state` reports `MERGED`, the work reached `<default branch>` another way (a squash merge leaves no ancestry): print `> Phase <dep id> was merged. Make sure this branch holds the latest <default branch> before the build.` and go on. Otherwise this phase would be built without the code it depends on, so ask with `AskUserQuestion`:
+
+> Phase <id> builds on phase <dep id>, but that phase's code (branch <dep branch>) is not in the current branch, <branch>. Where should this phase be built?
+
+- "Switch to <dep branch>" -- I switch to that branch and build this phase on top of it.
+- "Build here anyway" -- This phase is built on <branch> without that code; it may not build or pass its tests.
+- "Stop" -- Nothing runs. Run /quiver:ship again when the branches are sorted out.
+
+On "Switch", run `git switch <dep branch>`; when git refuses, print its message and terminate. On "Stop", set the phase back to `pending` and terminate. Ship never merges or rebases.
 
 **What starting a phase authorizes.** Approving the phases, or running `/quiver:ship` on an approved roadmap, is the consent for every phase the run starts: the spec and plan writes, the build through `/work --auto` with its per-task commits, the checks, the review, and the fix round. It does not authorize a push, a pull request, or a comment -- none of those is automatic -- and it does not stand in for a blocker: `/work` still asks when a task cannot proceed or a merge conflicts.
 
@@ -270,7 +287,7 @@ Record each answer under `## Questions and Answers`.
 
 **What to look up.** List every fact this phase's spec or plan depends on that the answers, the decisions, and the seed do not state: a library or tool choice left open, a default or limit an output depends on, what a platform command returns, version compatibility. Write each as `<question> -- settled by: <what answer would settle it>`. With no such fact, print `> Nothing to look up -- every technical choice is already set.`, dispatch nothing, and go to the next stage.
 
-**Dispatch, in one response.** Read `agents/research/stack-researcher.md` and dispatch `quiver:stack-researcher` with the input block its `## Input` section defines: the objective from this phase's goal; the stack and versions from the project decisions; the environment from the platform and deployment decision, including whether the target device, service or runtime is attached to this machine; the project root and whether it holds source; the constraints from the phase scope and the project decisions; the numbered questions; and a `search_language:` line only when the user named a search language. With more than six questions, split them into at most three non-overlapping groups and dispatch one agent per group. Dispatch `quiver:code-navigator` alongside it only when the project root holds a file other than `.git/`, `.claude/` and Markdown files -- on an empty root it returns nothing. Use the code-navigator block in `skills/plan/SKILL.md` Step 3, with this phase's goal as its task, and `codegraph_available` and `lsp_available` resolved as `skills/plan/SKILL.md` Step 2.5 describes. Wait for the completion notifications; never schedule a wakeup as a fallback.
+**Dispatch, in one response.** Read `agents/research/stack-researcher.md` and dispatch `quiver:stack-researcher` with the input block its `## Input` section defines: the objective from this phase's goal; the stack and versions from the project decisions; the environment from the platform and deployment decision, including whether the target device, service or runtime is attached to this machine; the project root and whether it holds source; the constraints from the phase scope and the project decisions; the numbered questions; and a `search_language:` line only when the user named a search language. With more than six questions, split them into at most three non-overlapping groups and dispatch one agent per group. Dispatch `quiver:code-navigator` alongside it only when the project root holds a file other than `.git/`, `.claude/` and Markdown files -- on an empty root it returns nothing. Use the code-navigator block in `skills/plan/SKILL.md` Step 3, with this phase's goal as its task, and `lsp_available` resolved as `skills/plan/SKILL.md` Step 2.5 describes. Wait for the completion notifications; never schedule a wakeup as a fallback.
 
 **Use the answers.** Each question comes back under a `### Q<n> -- <status>` heading, as the agent's `## Output Format` defines. Route on the status:
 
@@ -300,7 +317,7 @@ Write `.claude/plans/<date>-<project>-<phase-id>-plan.md`, creating `.claude/pla
 
 What the phase becomes:
 
-- **Frontmatter:** `name: <project>-<phase-id>-plan`, `status: active`, `created: <date>`, `spec_source: <spec path>`, then `stack`, `platform`, and `deployment_target` from the project decisions, then `test_command`, `build_command`, and `run_command` from the project decisions. When a recorded command is `none` and this phase is what creates the project's manifest, resolve `test_command` and `build_command` again by `skills/verification/SKILL.md` `## Command Resolution` after the stack is fixed; each still holds the command string or `none (<reason>)`, never an empty field.
+- **Frontmatter:** `name: <project>-<phase-id>-plan`, `status: active`, `created: <date>`, `spec_source: <spec path>`, then `stack`, `platform`, and `deployment_target` from the project decisions, then `test_command`, `build_command`, and `run_command` from the project decisions. When a recorded command is `none`, resolve `test_command` and `build_command` again by `skills/verification/SKILL.md` `## Command Resolution` after the stack is fixed; each still holds the command string or `none (<reason>)`, never an empty field.
 - **Goal:** the phase goal, as the plan's opening section.
 - **`## Global Constraints`:** the section Step 5 defines, holding the stack constraints and stated limits from the project and phase decisions -- one imperative sentence per numbered entry -- and the phase's out-of-scope line as "Do not build ..." entries, which is how `skills/plan/SKILL.md` Step 4.5 treats out-of-scope items. `/work` copies this section verbatim into every task brief and `/quiver:review --plan` binds its findings to it, so a constraint the plan does not record is one no implementer can honor.
 - **Context:** when research ran, the Context section `skills/plan/SKILL.md` Step 5 defines, holding each finding with its evidence line and its attribution -- "(from stack-researcher)", "(from code-navigator)". Without research the section carries only a `### Plan Guard Notes` subsection when the Step 6 checks or the plan reviewer leave notes, and is omitted when there are none.
@@ -342,7 +359,7 @@ Ship implements nothing here: it hands the plan to `/work`.
 
 **Hand off.** Print `> Writing the code now. This runs until every task is done or one needs you.` Invoke the `work` skill through the Skill tool with the plan path and `--auto` as its arguments (`/work <plan path> --auto`). The Skill tool does not run `/work` and come back: it loads `skills/work/SKILL.md` into this conversation as a message, the run continues here under `/work`'s instructions, and nothing signals its end -- `/work` ends at its Phase 5d summary. `/work` loads the file as a plan (its Case A path), resolves the verification command per `skills/verification/SKILL.md`, follows `skills/tdd/SKILL.md` on every task under its three-attempt fix cap, lets a subagent make the small wiring edits a task needs outside its file list and report them as discovered, commits per task, and in auto mode answers its routine gates: it continues on the current branch, commits the final leftovers, prints `/quiver:review` and `/create-pr` as text instead of running them, and keeps its workspace. It still stops for a blocker or a merge conflict; when it does, that question is the user's, not ship's -- never answer it for them. A task still failing after its third run is accepted and listed, on both of `/work`'s paths, never retried by ship.
 
-**Continue.** The moment `/work`'s Phase 5d summary is printed, record `branch:` as the current branch, write `stage: verify` and its `## Log` line, print `> The code is written. Checking that it builds, passes its tests, and starts.`, and continue into the verify stage in the same turn -- before the turn ends, before any other question, and however long the run was. A run that stopped for a blocker and resumed on the user's answer is still this run, and its 5d summary is the same signal. A `/work` run that stopped on a blocker or a merge conflict has said so; still continue -- the final report is where the remaining work is listed. A turn that ended on the summary is recovered by the next `/quiver:ship` from the plan's `status: completed`, as Step 1 describes.
+**Continue.** The moment `/work`'s Phase 5d summary is printed, record `branch:` as the current branch, write `stage: verify` and its `## Log` line, print `> The code is written. Checking that it builds, passes its tests, and starts.`, and continue into the verify stage in the same turn -- before the turn ends, before any other question, and however long the run was. A run that stopped for a blocker and resumed on the user's answer is still this run, and its 5d summary is the same signal. When that summary lists a task as blocked, failed, or not run, the phase is not built, and checks that pass on the rest would mark it done: write those tasks to the `## Log`, set the plan back to `status: active` (`/work` marks it completed without checking), set `status: blocked` and keep `stage: build`, write and print the final report as the done stage describes, and terminate. `/quiver:ship <phase-id>` then builds what is left. A task accepted after three failed attempts does not stop the phase here: its failing check stops it at the done stage. A turn that ended on the summary is recovered by the next `/quiver:ship` from the plan's `status: completed`, as Step 1 describes.
 
 **Re-entry.** A phase resumed at this stage invokes `/work` with the same plan path and `--auto`. When `/work` ran the plan with agents, it resumes from its ledger at `.claude/work/<plan-basename>/progress.md` and re-dispatches no task carrying a `complete` line. A plan `/work` ran in the session, or one started in a repository with no commit yet, has no ledger; `/work` runs it from the top on the branch that carries the earlier commits.
 
@@ -350,7 +367,7 @@ Ship implements nothing here: it hands the plan to `/work`.
 
 This stage checks what `/work` built. It runs the build, runs the tests, and smoke-launches the app when the plan carries a run command. It changes no plan field. `--verify` re-enters here: when the phase's recorded stage is `verify` and its status is `in-progress`, the run continues to the review stage as usual; otherwise it prints the three lines, records them, and terminates without changing `stage` or `status`.
 
-Read `test_command`, `build_command`, and `run_command` from the frontmatter of the file in `plan:`. A field that is absent resolves to `none (field missing)`; do not write it back. Verification runs on the branch `/work` left the session on.
+Read `test_command`, `build_command`, and `run_command` from the frontmatter of the file in `plan:`. A field that is absent resolves to `none (field missing)`; do not write it back. When `test_command` or `build_command` reads `none`, resolve it once more by `skills/verification/SKILL.md` `## Command Resolution` and use the result for this check: the plan may have been written before the project had a manifest. A command found this way is named in its evidence line like any other. Verification runs on the branch `/work` left the session on.
 
 ### Build
 

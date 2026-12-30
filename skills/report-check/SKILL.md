@@ -59,9 +59,9 @@ If git is available AND a branch name was extracted from the report:
    ```
    Use `main` if it exists, otherwise `master`.
 
-2. Get the diff:
+2. Get the diff with the Bash tool, filling in both names. An error or empty output means no diff:
    ```
-   !`git diff {base}...{branch} 2>/dev/null || echo "NO_DIFF"`
+   git diff {base}...{branch}
    ```
 
 3. If the diff is non-empty, it will be passed to the agent for cross-referencing.

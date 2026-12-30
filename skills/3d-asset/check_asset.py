@@ -1560,9 +1560,9 @@ def run_final(work: Path, number: int, accept: str) -> int:
     for line in lines:
         states[line["check"]] = max(line["state"], states.get(line["check"], "not run"), key=STATES.index)
     problems = sum(line["state"] == "problem" for line in lines)
-    next_step = f"copy the files in {deliver} to the target folder."
+    next_step = f"hand over the files in {deliver} as Step 10 of the skill says."
     if problems:
-        next_step = f"tell the user what is still wrong, then copy the files in {deliver} to the target folder."
+        next_step = f"tell the user what is still wrong, then hand over the files in {deliver} as Step 10 of the skill says."
     report(lines, deliver / "report.json", next_step,
            {"round": number, "missing": [what for what, _ in missing],
             "requirements": [{"id": item["id"], "verdict": judgement(item, lines, answers)}

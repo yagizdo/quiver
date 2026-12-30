@@ -22,7 +22,7 @@
 11. After three failed gate attempts on one task, `AskUserQuestion` appears with the four options. The loop never continues silently.
 11b. In auto mode the same point accepts the failure, prints the one-line notice, and continues to 3d without asking. The 3-attempt budget is not extended.
 12. "Try 3 more attempts" resets the counter; nothing else does.
-13. `verify_gate: build` or `test` runs that command before the commit; a failure blocks the commit and re-enters 3c. The gate runs at most twice per task, and "Accept as-is" after a gate failure moves on instead of re-running it -- a permanently failing gate never loops. A gate whose command resolves to `none` records `failed` with the reason and never enters 3c.
+13. `verify_gate: build` or `test` runs that command before the commit; a failure blocks the commit and re-enters 3c. The gate runs once per attempt, and "Accept as-is" after a gate failure moves on instead of re-running it -- a permanently failing gate never loops. A gate whose command resolves to `none` records `failed` with the reason and never enters 3c.
 14. `commit_strategy: none` or absent writes no commit and says so exactly once.
 15. `commit_strategy: per-task` produces one commit per task, skipping any task whose gate verdict is `failed`; `single` produces exactly one commit after the last task, and none at all if any task's gate failed. The plan and `screenshot_dir` are never staged.
 15b. "Skip this task" restores the modified files and deletes the created ones when git is available, and leaves them in place with a stated reason under `NO_GIT` or on files an earlier task also wrote.
@@ -41,7 +41,7 @@
 - [ ] No screenshot binary or capture MCP server is named anywhere in this file.
 - [ ] The plan frontmatter fence is not reproduced; only the fields this skill reads are listed, each with a default.
 - [ ] The retry budget is capped at 3 and only the user can reset it.
-- [ ] The gate runs at most twice per task and never re-runs after "Accept as-is".
+- [ ] The gate runs once per attempt and never re-runs after "Accept as-is".
 - [ ] Phase 4 carries the `Design match: skipped -- nothing measured the built UI` line on every run.
 - [ ] The bounded-retry prompt uses `AskUserQuestion`, not plain text -- and is unreachable in auto mode.
 - [ ] Every `AskUserQuestion` site in this skill has an auto-mode branch ahead of it.

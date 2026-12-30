@@ -102,5 +102,5 @@ Evidence: {REMOVE only: the command output or code line that contradicts the fin
 
 - Do NOT flag findings as "low quality" just because they are Low severity. Low findings are valid if they describe real issues.
 - Do NOT remove findings that multiple agents flagged independently. Consensus signals are strong evidence of a real issue.
-- Do NOT second-guess the synthesis filters. If a finding survived 8 false-positive filters, it likely has substance. Only flag it if you can point to a specific quality problem.
+- Do NOT second-guess the synthesis filters. If a finding survived them, it likely has substance. Only flag it if you can point to a specific quality problem.
 - Do NOT flag the report format or structure itself. Report structure is owned by the review orchestrator, not the quality auditor.
