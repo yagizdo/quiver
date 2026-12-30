@@ -167,6 +167,12 @@ Write `<work>/brief.json`. Fields:
   are. `on` is what it rests on: `ground`, a part name, or `null`. `closed` is
   false for a flat sheet such as a leaf.
 
+A **game project** is a project root with one of these. Its format is `export`,
+unless the user named another:
+
+- `Assets/` and `ProjectSettings/` (Unity), or a `*.uproject` file (Unreal): FBX.
+- `project.godot` (Godot), or a `package.json` that depends on `three`: GLB.
+
 The list for "I need a treasure chest, it should open":
 
 ```json
@@ -334,10 +340,22 @@ Run `final` for that round. When it refuses, supply what its lines name. Use
 `--accept "<reason>"` only when the evidence cannot be had, such as a computer
 that renders no pictures; the reason goes into the report.
 
-The target folder is the one the user named, else the project's folder for
-models, else `3d-assets/<name>/`. Ask with `AskUserQuestion` before replacing an
-existing file. Copy the files in `<work>/deliver/` there, then list the folder to
-confirm they arrived.
+When the user named a folder, or this is no game project (Step 4), copy the files
+in `<work>/deliver/` to that folder, else the project's folder for models, else
+`3d-assets/<name>/`.
+
+In a game project with no folder named, only the export goes into the game:
+
+1. The model folder is the line in `.claude/3d-asset/target.txt`. Without that
+   file, ask once with `AskUserQuestion`, an existing model folder first, and
+   save the answer there.
+2. Copy the export into it, and the other files in `<work>/deliver/` into
+   `3d-assets/<name>/`. In Godot, also put an empty `.gdignore` in `3d-assets/`.
+3. Never write `.meta`, `.import`, or `.uasset` files. For Unreal, say that the
+   model may need an import in the editor.
+
+Ask with `AskUserQuestion` before replacing an existing file. List each folder to
+confirm the files arrived.
 
 Reply in this order, in plain words:
 
