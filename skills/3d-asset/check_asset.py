@@ -2,18 +2,24 @@
 
     blender --background ... --python check_asset.py -- brief --dir <work folder>
     blender --background ... file.blend --python check_asset.py -- check --dir <work folder>
+                                                             [--stage blockout]
 
 Exit 0: ran, read the result file. Exit 3: refused, the last lines say what is missing.
 Exit 1: the script itself failed.
 """
 
 import argparse
+import hashlib
+import itertools
 import json
 import math
 import random
 import re
+import shutil
 import sys
 import unicodedata
+from array import array
+from datetime import datetime
 from pathlib import Path
 
 import bpy
@@ -50,6 +56,19 @@ FRAME_SLACK = 0.0001  # no source: rounding, as a share of the picture
 CAMERA_TURN_DEG = 45  # no source: computed camera, turned from the front
 CAMERA_UP_DEG = 30  # no source: computed camera, above the horizon
 CAMERA_MARGIN = 1.1  # no source: computed camera, free room around the asset
+MAIN_WIDTH = 1280  # no source: the main picture, in the scene's own proportion
+VIEW_SIZE = (1024, 768)  # no source: every other picture
+FIXED_VIEWS = (("front", (0, -1, 0)), ("right", (1, 0, 0)), ("back", (0, 1, 0)), ("left", (-1, 0, 0)),
+               ("top", (0, 0, 1)))  # where the camera stands, as in Blender's own views
+WAYS_AROUND = [Vector(way).normalized()  # the 26 directions a close-up can be taken from
+               for way in itertools.product((-1, 0, 1), repeat=3) if any(way)]
+SUN_ENERGY = 2.0  # no source: the light added for the pictures of a scene without one
+SUN_FROM = (-0.4, -0.7, 0.6)  # no source: the same light, from the front, the left, and above
+GREY_WORLD = (0.3, 0.3, 0.3, 1)  # no source: the surroundings added with that light
+BRIGHT = 0.98  # red and green above this counts as almost white
+BRIGHT_SHARE_WARNING = 0.01  # measured: 2.11% in a scene that was too bright, 0.02% after the fix
+ROUNDS = 3  # no source: after this many rounds with problems left, repairing stops
+STATES = ("not run", "pass", "warning", "problem")  # from the least to the most serious
 MODIFIER_VALUES = {  # the settings an artist asks about first, by modifier type
     "ARRAY": ("count",), "BEVEL": ("width", "segments"), "BOOLEAN": ("operation", "object"),
     "DECIMATE": ("ratio",), "MIRROR": ("use_axis",), "NODES": ("node_group",), "REMESH": ("voxel_size",),
@@ -64,9 +83,13 @@ def result(check: str, state: str, say: str, part: str = "", value: str = "", li
     return {"check": check, "state": state, "part": part, "value": value, "limit": limit, "say": say}
 
 
-def report(results: list[dict], path: Path, next_step: str, facts: dict | None = None) -> None:
-    content = {"results": results} if facts is None else {"results": results, "facts": facts}
+def write_json(path: Path, content) -> None:
     path.write_text(json.dumps(content, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def report(results: list[dict], path: Path, next_step: str, extra: dict | None = None,
+           asks: tuple | list = ()) -> None:
+    write_json(path, {"results": results, **(extra or {})})
     for state in ("problem", "warning"):
         for line in results:
             if line["state"] == state:
@@ -77,6 +100,8 @@ def report(results: list[dict], path: Path, next_step: str, facts: dict | None =
     for line in results:
         if line["state"] == "not run":
             print(f"Not run: {line['check']}: {line['say']}")
+    for line in asks:
+        print(line)
     print(f"Next: {next_step}")
 
 
@@ -804,8 +829,8 @@ def facts(data: dict, unit: float) -> dict:
     }
 
 
-def measure(scene, brief: dict) -> tuple[list[dict], dict]:
-    """Every measurement of the open file: the result lines and the facts."""
+def measure(scene, brief: dict) -> tuple[list[dict], dict, dict]:
+    """Every measurement of the open file: the result lines, the facts, and the model they were made on."""
     data = collect(scene)
     unit = scene.unit_settings.scale_length
     camera, computed = main_camera(scene, data)
@@ -825,10 +850,219 @@ def measure(scene, brief: dict) -> tuple[list[dict], dict]:
             results.append(result(check, "pass", ""))
         elif not judged and not lines:
             results.append(result(check, "not run", "There was nothing to judge."))
-    return results, facts(data, unit)
+    return results, facts(data, unit), model
 
 
-def run_check(work: Path) -> int:
+# --- pictures ------------------------------------------------------------------------
+# Everything here changes the scene in memory only; this script saves no .blend.
+
+def file_part(name: str) -> str:
+    """A part name as it can stand in a file name."""
+    return re.sub(r"[^\w.-]+", "_", name)
+
+
+def set_up_render(scene) -> None:
+    settings = scene.render
+    try:
+        settings.engine = "BLENDER_EEVEE"
+    except TypeError:  # Blender 4.2 to 4.5 name it this way
+        settings.engine = "BLENDER_EEVEE_NEXT"
+    settings.resolution_percentage = 100
+    # The compositor can write files of its own, to wherever the scene says.
+    settings.use_compositing = settings.use_sequencer = False
+    settings.use_border = settings.use_stamp = settings.use_multiview = False
+    if hasattr(settings.image_settings, "media_type"):
+        settings.image_settings.media_type = "IMAGE"
+    settings.image_settings.file_format = "PNG"
+    settings.image_settings.color_mode = "RGB"
+    settings.image_settings.color_depth = "8"
+
+
+def add_light(scene) -> list[dict]:
+    """A sun and a grey world when the scene has no light, and the line that says so."""
+    instances = bpy.context.evaluated_depsgraph_get().object_instances
+    if any(i.object.type == "LIGHT" and not i.object.original.hide_render for i in instances):
+        return []
+    sun = bpy.data.objects.new("Added sun", bpy.data.lights.new("Added sun", "SUN"))
+    sun.data.energy = SUN_ENERGY
+    sun.rotation_euler = Vector(SUN_FROM).to_track_quat("Z", "Y").to_euler()
+    scene.collection.objects.link(sun)
+    world = scene.world = bpy.data.worlds.new("Added world")
+    if world.node_tree is None:
+        world.use_nodes = True
+    background = next(node for node in world.node_tree.nodes if node.type == "BACKGROUND")
+    background.inputs["Color"].default_value = GREY_WORLD
+    background.inputs["Strength"].default_value = 1
+    return [result("light", "warning", "The scene has no light, so a sun and a grey surrounding were "
+                   "added for the pictures only.")]
+
+
+def view_camera(scene, points: list, way: Vector, distance: float, cut_front: bool):
+    """A camera without perspective that looks back along "way" and frames the points.
+
+    With cut_front, what stands nearer than the points is left out, so that a figure or a wall
+    in Preview does not cover the asset.
+    """
+    low, high = bounds(points)
+    centre = (low + high) / 2
+    turn = way.to_track_quat("Z", "Y")
+    local = [turn.inverted() @ (corner - centre) for corner in box_corners(low, high)]
+    half_wide, half_tall, half_deep = (max(abs(corner[i]) for corner in local) for i in range(3))
+    data = bpy.data.cameras.new("View")
+    data.type = "ORTHO"
+    # The scale is the width of the picture, which is wider than it is tall.
+    data.ortho_scale = max(half_wide, half_tall * VIEW_SIZE[0] / VIEW_SIZE[1], 1e-6) * 2 * CAMERA_MARGIN
+    near = distance * 0.001
+    data.clip_start = max(distance - half_deep * CAMERA_MARGIN - near, near) if cut_front else near
+    data.clip_end = distance * 4
+    camera = bpy.data.objects.new("View", data)
+    camera.location = centre + way * distance
+    camera.rotation_euler = turn.to_euler()
+    scene.collection.objects.link(camera)
+    return camera
+
+
+def closeup_direction(data: dict, units: list[list[int]], closed: bool, distance: float,
+                      unit: float) -> Vector:
+    """The direction, out of 26 around the part, from which most of the part can be seen."""
+    tree, start = data["scene_tree"], RAY_START_M / unit
+    points = sample(surface(data, units, closed))
+
+    def score(way: Vector) -> tuple[int, float]:
+        facing = []
+        for point, normal in points:
+            if not closed and normal.dot(way) < 0:
+                normal = -normal  # an open sheet is seen from both sides
+            if normal.dot(way) > 0 and tree.ray_cast(point + normal * start, way, distance)[0] is None:
+                facing.append(normal.dot(way))
+        return len(facing), sum(facing)  # on a tie, the larger picture of the part
+
+    return max(WAYS_AROUND, key=score)
+
+
+def render(scene, camera, size: tuple[int, int], path: Path) -> None:
+    scene.camera = camera
+    scene.render.resolution_x, scene.render.resolution_y = size
+    bpy.ops.render.render()
+    # save_render takes the path as it is; the render output path would read "#" and "{" as codes.
+    bpy.data.images["Render Result"].save_render(str(path), scene=scene)
+    if not path.is_file():
+        raise RuntimeError(f"{path.name} was not written")
+
+
+def check_brightness(path: Path) -> dict:
+    """The share of the main picture that is almost white."""
+    image = bpy.data.images.load(str(path))
+    pixels = array("f", bytes(4 * len(image.pixels)))  # 4 bytes for each float
+    image.pixels.foreach_get(pixels)
+    step = image.channels
+    share = sum(r > BRIGHT and g > BRIGHT for r, g in zip(pixels[0::step], pixels[1::step]))
+    share /= len(pixels) // step
+    bpy.data.images.remove(image)
+    if share <= BRIGHT_SHARE_WARNING:
+        return result("brightness", "pass", "")
+    return result("brightness", "warning", f"{share:.1%} of the main picture is almost pure white, so "
+                  "detail is lost there.", value=f"{share:.2%}", limit=f"{BRIGHT_SHARE_WARNING:.0%}")
+
+
+def take_pictures(model: dict, brief: dict, folder: Path) -> tuple[list[str], list[dict]]:
+    """Writes the pictures into the folder. Returns their names and the result lines."""
+    scene, data = model["scene"], model["data"]
+    settings, lines = scene.render, []
+    tall = settings.resolution_y * settings.pixel_aspect_y / (settings.resolution_x * settings.pixel_aspect_x)
+    points = data["verts"] or [Vector((-1, -1, -1)), Vector((1, 1, 1))]
+    low, high = bounds(points)
+    distance = 2 * max((high - low).length, 0.001)
+    try:
+        set_up_render(scene)
+        lines += add_light(scene)
+        settings.pixel_aspect_x = settings.pixel_aspect_y = 1
+        render(scene, model["camera"], (MAIN_WIDTH, round(MAIN_WIDTH * tall)), folder / "1_main.png")
+        names = ["1_main.png"]
+        for number, (view, way) in enumerate(FIXED_VIEWS, start=2):
+            names.append(f"{number}_{view}.png")
+            camera = view_camera(scene, points, Vector(way), distance, cut_front=True)
+            render(scene, camera, VIEW_SIZE, folder / names[-1])
+        closeups = [part for part in brief["parts"] if part["closeup"]]
+        for number, part in enumerate(closeups, start=len(names) + 1):
+            units = part_units(data, part["name"])
+            if not units:
+                lines.append(result("pictures", "not run", f"{part['name']} was not found, so it has no "
+                                    "close-up.", part=part["name"]))
+                continue
+            way = closeup_direction(data, units, part["closed"], distance, model["unit"])
+            camera = view_camera(scene, points_of(data, [t for unit in units for t in unit]), way,
+                                 distance, cut_front=False)
+            names.append(f"{number}_close_{file_part(part['name'])}.png")
+            render(scene, camera, VIEW_SIZE, folder / names[-1])
+        brightness = check_brightness(folder / "1_main.png")
+    except Exception as error:  # no graphics on this machine; the measurements still count
+        why = f"The pictures could not be rendered: {error}"
+        return [], lines + [result(check, "not run", why) for check in ("pictures", "brightness")]
+    if not any(line["check"] == "pictures" for line in lines):
+        lines.append(result("pictures", "pass", ""))
+    return names, lines + [brightness]
+
+
+# --- rounds --------------------------------------------------------------------------
+
+def file_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def load_record(work: Path) -> list[dict]:
+    """record.json, one entry for each run. A broken file stops the run rather than being written over."""
+    path = work / "record.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def numbered(record: list[dict]) -> list[dict]:
+    """The entries that count as a round."""
+    return [entry for entry in record if entry["mode"] == "check" and isinstance(entry["round"], int)]
+
+
+def round_of(record: list[dict], blend_hash: str) -> int:
+    rounds = {entry["blend_hash"]: entry["round"] for entry in numbered(record)}
+    return rounds.get(blend_hash) or max(rounds.values(), default=0) + 1
+
+
+def fewest_problems(record: list[dict]) -> int:
+    """The round with the fewest problems; on a tie, the later one."""
+    latest = {entry["round"]: entry["problems"] for entry in numbered(record)}
+    return min(latest, key=lambda number: (latest[number], -number))
+
+
+def questions(brief: dict, names: list[str]) -> list[str]:
+    """One screen line for each requirement that only the pictures, the facts, or the user can answer."""
+    pictures = {}  # view -> picture, so that both "close_Lid" and "Lid" find a close-up
+    for name in names:
+        view = name.split("_", 1)[1].removesuffix(".png").lower()
+        pictures[view] = name
+        pictures.setdefault(view.removeprefix("close_"), name)
+    lines, yours = [], []
+    for item in brief["items"]:
+        name, ask = item["id"], item["pass"]
+        if item["check"] == "facts":
+            lines.append(f'{name}: quote the line from "facts" in report.json that answers: {ask}')
+        elif item["check"] == "user":
+            yours.append(name)
+        elif item["check"] == "picture":
+            picture = pictures.get(file_part(item["view"]).lower())
+            if picture:
+                lines.append(f"{name}: open {picture}: {ask}")
+            elif names:
+                lines.append(f'{name}: no picture is called "{item["view"]}", open 1_main.png: {ask}')
+            else:
+                lines.append(f"{name}: cannot be judged, there are no pictures: {ask}")
+    if lines:
+        lines.insert(0, "Answer each of these in answers.json:")
+    if yours:
+        lines.append(f"Only you can judge: {', '.join(yours)}")
+    return lines
+
+
+def run_check(work: Path, stage: str | None) -> int:
+    work = work.resolve()
     try:
         brief = load_brief(work)
         refusals = field_problems(brief) + part_problems(brief)
@@ -837,10 +1071,45 @@ def run_check(work: Path) -> int:
     if refusals:
         report(refusals, work / "report.json", "fix brief.json, run brief, then run check again.")
         return EXIT_REFUSED
-    results, numbers = measure(bpy.context.scene, brief)
-    wrong = any(line["state"] == "problem" for line in results)
-    report(results, work / "report.json",
-           "fix the problems and run check again." if wrong else "judge the items that need eyes.", numbers)
+
+    record = load_record(work)
+    blend = Path(bpy.data.filepath)
+    blend_hash = file_hash(blend)
+    number = stage or round_of(record, blend_hash)
+    folder = work / "rounds" / str(number)
+    folder.mkdir(parents=True, exist_ok=True)
+    results, numbers, model = measure(bpy.context.scene, brief)
+    names, lines = take_pictures(model, brief, folder)
+    results += lines
+    copy = folder / "asset.blend"
+    if not (copy.exists() and copy.samefile(blend)):
+        shutil.copyfile(blend, copy)
+
+    states = {}
+    for line in results:
+        states[line["check"]] = max(line["state"], states.get(line["check"], "not run"), key=STATES.index)
+    problems = sum(line["state"] == "problem" for line in results)
+    record.append({"time": datetime.now().astimezone().isoformat(timespec="seconds"), "mode": "check",
+                   "round": number, "blend_hash": blend_hash, "brief_hash": file_hash(work / "brief.json"),
+                   "states": states, "problems": problems, "pictures": names})
+    asks = [f"Pictures and report are in {folder}"]
+    if stage:  # the blockout is judged by eye, on shape and size only
+        next_step = ("fix the problems and run check --stage blockout again." if problems
+                     else "show the main picture and ask whether shape and size fit.")
+    else:
+        asks += questions(brief, names)
+        if problems and max(entry["round"] for entry in numbered(record)) >= ROUNDS:
+            next_step = (f"stop repairing; hand over round {fewest_problems(record)}, "
+                         "which has the fewest problems.")
+        elif problems:
+            next_step = "fix the problems and run check again."
+        elif any(item["check"] in ("picture", "facts") for item in brief["items"]):
+            next_step = f"write answers.json into the folder of round {number}, then run final."
+        else:
+            next_step = f"run final for round {number}."
+    report(results, folder / "report.json", next_step,
+           {"round": number, "pictures": names, "facts": numbers}, asks)
+    write_json(work / "record.json", record)
     return 0
 
 
@@ -849,8 +1118,9 @@ def main(argv: list[str]) -> int:
     modes = parser.add_subparsers(dest="mode", required=True)
     for mode in ("brief", "check"):
         modes.add_parser(mode).add_argument("--dir", type=Path, required=True)
+    modes.choices["check"].add_argument("--stage", choices=["blockout"])
     args = parser.parse_args(argv)
-    return {"brief": run_brief, "check": run_check}[args.mode](args.dir)
+    return run_brief(args.dir) if args.mode == "brief" else run_check(args.dir, args.stage)
 
 
 if __name__ == "__main__":

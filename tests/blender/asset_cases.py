@@ -7,6 +7,7 @@ way the command does: one new background Blender per step.
 import copy
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -211,6 +212,10 @@ def camera(at=(2.5, -3.5, 2.2), target=(0, 0, 0.4)):
     obj.rotation_euler = (Vector(target) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
     bpy.context.scene.collection.objects.link(obj)
     bpy.context.scene.camera = obj
+    # And a sun, so that only the cases about light get the "no light" warning.
+    sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
+    sun.rotation_euler = (0.7, 0, 0.5)
+    bpy.context.scene.collection.objects.link(sun)
 
 
 def material(obj, space: str = "", socket: str = "Base Color", path: str = ""):
@@ -269,15 +274,15 @@ def table_with_preview() -> None:
     box("Figure", (0.4, 0.3, 1.75), (1.5, 0.5, 1.9), collection=preview)
 
 
-def report_of(work: Path) -> dict:
-    return json.loads((work / "report.json").read_text(encoding="utf-8"))
+def report_of(work: Path, number: int | str = 1) -> dict:
+    return json.loads((work / "rounds" / str(number) / "report.json").read_text(encoding="utf-8"))
 
 
 def table_report(work: Path) -> None:
     report = report_of(work)
     passed = {line["check"] for line in report["results"] if line["state"] == "pass"}
     wanted = {"exists", "count", "size", "contact", "frame", "hidden", "buried", "faces", "scale",
-              "loose", "images", "triangles"}
+              "loose", "images", "triangles", "pictures", "brightness"}
     assert passed == wanted, f"not passed: {wanted - passed}"
     facts = report["facts"]
     leg = facts["objects"]["Leg"]
@@ -402,10 +407,15 @@ def instanced_legs() -> None:
     points.instance_type = "VERTS"
 
 
-def check_that_raises() -> None:
+def load_script():
     spec = importlib.util.spec_from_file_location("check_asset", SCRIPT)
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
+    return script
+
+
+def check_that_raises() -> None:
+    script = load_script()
     box("Cube", (1, 1, 1), (0, 0, 0.5))
 
     def broken(*_):
@@ -416,6 +426,178 @@ def check_that_raises() -> None:
               for line in script.measure(bpy.context.scene, CUBE)[0]}
     assert states["size"][0] == "not run" and "no such thing" in states["size"][1], states["size"]
     assert states["exists"][0] == "pass", states["exists"]
+
+
+# --- pictures and rounds -------------------------------------------------------------
+
+def closeups(brief: dict, *names: str) -> dict:
+    brief = copy.deepcopy(brief)
+    for entry in brief["parts"]:
+        entry["closeup"] = entry["name"] in names
+    return brief
+
+
+def table_without_light() -> None:
+    table()
+    bpy.data.objects.remove(bpy.data.objects["Sun"])
+
+
+def remember(work: Path) -> None:
+    shutil.copyfile(work / "asset.blend", work / "first.blend")
+
+
+PICTURES = ["1_main.png", "2_front.png", "3_right.png", "4_back.png", "5_left.png", "6_top.png",
+            "7_close_Top.png", "8_close_Leg.png"]
+
+
+def pictures_taken(work: Path) -> None:
+    folder = work / "rounds" / "1"
+    assert sorted(p.name for p in folder.glob("*.png")) == PICTURES, list(folder.iterdir())
+    assert report_of(work)["pictures"] == PICTURES, report_of(work)["pictures"]
+    for name in PICTURES:
+        image = bpy.data.images.load(str(folder / name))
+        # The scene is 1920 by 1080, and the main picture keeps that proportion.
+        wanted = (1280, 720) if name == "1_main.png" else (1024, 768)
+        assert tuple(image.size) == wanted, f"{name} is {tuple(image.size)}"
+        pixels = list(image.pixels)
+        colours = {round(v, 2) for v in pixels[::image.channels]}
+        assert len(colours) > 1, f"{name} shows one flat colour"
+        bpy.data.images.remove(image)
+    assert (work / "asset.blend").read_bytes() == (work / "first.blend").read_bytes()
+    assert (folder / "asset.blend").read_bytes() == (work / "first.blend").read_bytes()
+
+
+def glowing(colour: float, strength: float) -> Callable[[], None]:
+    def build() -> None:
+        camera(at=(0, 0, 3), target=(0, 0, 0))
+        plane = mesh_object("Plane", [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)],
+                            [(0, 1, 2, 3)])
+        made = bpy.data.materials.new("Glow")
+        nodes = made.node_tree.nodes
+        emission = nodes.new("ShaderNodeEmission")
+        emission.inputs["Color"].default_value = (colour, colour, colour, 1)
+        emission.inputs["Strength"].default_value = strength
+        output = next(n for n in nodes if n.type == "OUTPUT_MATERIAL")
+        made.node_tree.links.new(emission.outputs["Emission"], output.inputs["Surface"])
+        plane.data.materials.append(made)
+    return build
+
+
+PLANE = asset(part("Plane", closed=False))
+
+
+def rounds_are(*wanted: int | str) -> Callable[[Path], None]:
+    def after(work: Path) -> None:
+        record = json.loads((work / "record.json").read_text(encoding="utf-8"))
+        assert [entry["round"] for entry in record] == list(wanted), record
+        folders = sorted(p.name for p in (work / "rounds").iterdir())
+        assert folders == sorted({str(n) for n in wanted}), folders
+        for number in set(wanted):
+            saved = {p.name for p in (work / "rounds" / str(number)).iterdir()}
+            assert {"asset.blend", "report.json", "1_main.png"} <= saved, saved
+        assert set(record[-1]) >= {"time", "mode", "blend_hash", "brief_hash", "states", "pictures"}
+        assert record[-1]["states"]["exists"] == "pass", record[-1]["states"]
+    return after
+
+
+def changed(change: Callable[[], None]) -> Callable[[Path], None]:
+    def before(work: Path) -> None:
+        bpy.ops.wm.open_mainfile(filepath=str(work / "asset.blend"))
+        change()
+        bpy.ops.wm.save_as_mainfile(filepath=str(work / "asset.blend"))
+    return before
+
+
+def move(name: str, x: float = 0, z: float = 0) -> Callable[[], None]:
+    def change() -> None:
+        obj = bpy.data.objects[name]
+        obj.location.x += x
+        obj.location.z += z
+    return change
+
+
+def first_again(work: Path) -> None:
+    shutil.copyfile(work / "first.blend", work / "asset.blend")
+
+
+ROUND_STEPS = [
+    Step(["check"], before=remember, after=rounds_are(1)),
+    Step(["check"], after=rounds_are(1, 1)),
+    Step(["check"], before=changed(move("Cube", x=0.01)), after=rounds_are(1, 1, 2)),
+    Step(["check"], before=first_again, after=rounds_are(1, 1, 2, 1)),
+    Step(["check", "--stage", "blockout"], before=changed(move("Cube", x=0.02)),
+         after=rounds_are(1, 1, 2, 1, "blockout")),
+]
+
+
+def screen(*wanted: str) -> Callable[[Path], None]:
+    """Runs check once more on the same file and looks for the lines in what it prints."""
+    def after(work: Path) -> None:
+        done = subprocess.run(command(["check"], work), capture_output=True, text=True)
+        lines = done.stdout.splitlines()
+        for start in wanted:
+            assert any(line.startswith(start) for line in lines), f"no line {start!r} in {lines}"
+    return after
+
+
+# One problem in round 1 (a floating leg), two in rounds 2 and 3 (and a missing one).
+def lift_leg() -> None:
+    bpy.data.objects["Leg"].location.z += 0.05
+
+
+def drop_a_leg() -> None:
+    bpy.data.objects.remove(bpy.data.objects["Leg.003"])
+
+
+THREE_ROUNDS = [
+    Step(["check"], expect={"contact": "problem"}, before=changed(lift_leg),
+         after=screen("Next: fix the problems")),
+    Step(["check"], expect={"contact": "problem", "count": "problem"}, before=changed(drop_a_leg)),
+    Step(["check"], expect={"contact": "problem", "count": "problem"}, before=changed(move("Top", x=0.01)),
+         after=screen("Next: stop repairing; hand over round 1,")),
+]
+
+
+def judged_items() -> dict:
+    brief = closeups(TABLE, "Leg")
+    brief["items"] += [
+        {"id": "R2", "kind": "assumed", "source": "R1", "need": "It looks like a table", "check": "picture",
+         "view": "main", "pass": "Is it a table?"},
+        {"id": "R3", "kind": "assumed", "source": "R1", "need": "The top is thin", "check": "facts",
+         "pass": "Top is under 0.1 m high"},
+        {"id": "R4", "kind": "assumed", "source": "R1", "need": "The top is flat", "check": "picture",
+         "view": "Leg", "pass": "Is the leg straight?"},
+        {"id": "R5", "kind": "taste", "source": "R1", "need": "It looks nice", "check": "user",
+         "pass": "Do you like it?"},
+    ]
+    return brief
+
+
+def closeup_from_the_open_side() -> None:
+    """A wall right in front of a box: the close-up has to look from behind it."""
+    script = load_script()
+    box("Cube", (0.4, 0.4, 0.4), (0, 0, 0.2))
+    box("Wall", (2, 0.1, 2), (0, -0.3, 1))
+    box("Ground", (10, 10, 0.1), (0, 0, -0.05))
+    data = script.collect(bpy.context.scene)
+    way = script.closeup_direction(data, script.part_units(data, "Cube"), True, 10, 1.0)  # distance, unit
+    assert way.y > 0 and way.z > 0, way
+
+
+def no_rendering() -> None:
+    script = load_script()
+    camera()
+    box("Cube", (1, 1, 1), (0, 0, 0.5))
+
+    def broken(*_):
+        raise RuntimeError("no graphics here")
+
+    script.render = broken
+    model = script.measure(bpy.context.scene, CUBE)[2]
+    with tempfile.TemporaryDirectory() as folder:
+        names, lines = script.take_pictures(model, CUBE, Path(folder))
+    states = {line["check"]: line["state"] for line in lines}
+    assert names == [] and states == {"pictures": "not run", "brightness": "not run"}, (names, lines)
 
 
 def checked(build: Callable[[], None], brief: dict, expect: dict[str, str],
@@ -449,11 +631,25 @@ CHECK_CASES = [
     ("check-bait", *checked(bevelled_bait, BAIT, {}, bevel_in_facts)),
     ("check-behind-ortho", *checked(behind_flat, asset(part("Wall", on="ground"), part("Cube")),
                                     {"hidden": "problem"}, lines_of("hidden", "problem", ["Cube"]))),
-    ("check-empty-scene", *checked(None, CUBE, {"exists": "problem", "camera": "warning"})),
+    ("check-empty-scene", *checked(None, CUBE, {"exists": "problem", "camera": "warning",
+                                                 "light": "warning"})),
     ("check-warnings", *checked(faults_that_warn, WARNED,
                                 {"contact": "warning", "faces": "warning", "scale": "warning",
                                  "loose": "warning", "images": "warning", "triangles": "warning"})),
-    ("check-no-camera", *checked(lambda: box("Cube", (1, 1, 1), (0, 0, 0.5)), CUBE, {"camera": "warning"})),
+    ("check-no-camera", *checked(lambda: box("Cube", (1, 1, 1), (0, 0, 0.5)), CUBE,
+                                 {"camera": "warning", "light": "warning"})),
+    ("check-pictures", table_without_light, closeups(TABLE, "Top", "Leg"),
+     [Step(["check"], expect={"light": "warning"}, before=remember, after=pictures_taken)]),
+    ("check-overexposed", *checked(glowing(1, 100), PLANE, {"brightness": "warning"})),
+    ("check-grey-plane", *checked(glowing(0.3, 1), PLANE, {})),
+    ("check-rounds", cube(), CUBE, ROUND_STEPS),
+    ("check-three-rounds", table, TABLE, THREE_ROUNDS),
+    ("check-screen", table, judged_items(),
+     [Step(["check"], expect={}, after=screen(
+         "R2: open 1_main.png", "R3: quote", "R4: open 7_close_Leg.png", "Only you can judge: R5",
+         "Next: write answers.json"))]),
+    ("check-closeup-direction", closeup_from_the_open_side, None, []),
+    ("check-no-rendering", no_rendering, None, []),
     ("check-brief-broken", cube(), {"name": "thing"}, [Step(["check"], exit=3, expect={"fields": "problem"})]),
     ("check-that-raises", check_that_raises, None, []),
 ]
