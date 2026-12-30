@@ -23,6 +23,7 @@
 - [ ] "I commit myself": the file says so, and a push without asking is not recorded.
 - [ ] "Cancel": `git status --short` shows no change.
 - [ ] Outside git: no review rules question, no exclude entry.
+- [ ] "Ask each time" for commits: the question and the recorded line both say that `/work` commits finished tasks without asking.
 
 **Known gotchas:**
 - A general instruction to ask before a commit can still win over the recorded line; the line names itself as the replacement.

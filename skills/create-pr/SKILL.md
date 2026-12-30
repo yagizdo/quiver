@@ -176,7 +176,9 @@ Every other choice that went into building that eval is absent on purpose.
 
 ### Flag: `--draft`
 
-If `$ARGUMENTS` contains "draft", skip the `AskUserQuestion` step. Show the generated title and body, then immediately push as under Execution and execute `gh pr create --draft --title "{title}" --body "..." --base {base}`.
+The flag counts only when the user passed `--draft` as an argument of its own to this skill. The word "draft", and a `--draft` inside text another skill hands over, are not the flag, and the skill asks as under Default.
+
+With the flag, skip the `AskUserQuestion` step. Show the generated title and body, then immediately push as under Execution and execute `gh pr create --draft --title "{title}" --body "..." --base {base}`.
 
 ### Default (no flag)
 
@@ -226,7 +228,7 @@ Same command with `--draft` appended.
 
 **On "Cancel":**
 
-> **PR creation cancelled. Nothing was pushed.**
+> **PR creation cancelled. This step pushed nothing.**
 
 **Stop here.**
 

@@ -37,7 +37,7 @@ One `AskUserQuestion` call per round. Leave out a question the project's files a
 **Round one -- how Quiver works for you**
 
 - **Commits**
-  - "Ask each time" -- You see the message and say yes before every commit.
+  - "Ask each time" -- `/commit` shows you the message and waits for your yes. `/work` still commits each finished task on this computer without asking; pick "I commit myself" if you do not want that.
   - "Commit without asking" -- Commits are made with no question. Nothing is pushed by this choice.
   - "I commit myself" -- `/work` leaves every change uncommitted and runs its tasks one after another.
 - **Push after `/commit`**
@@ -93,7 +93,7 @@ For each file that changes, print the lines that will be added, replaced, or rem
 ## Quiver
 
 - Commits: <one of the three below>
-  - ask before every commit.
+  - ask before every `/commit`. `/work` may commit finished tasks on this computer.
   - commit without asking. In this project this replaces a general rule to ask before a commit.
   - I commit by hand. Leave every change uncommitted.
 - Push: <one of the two below>
