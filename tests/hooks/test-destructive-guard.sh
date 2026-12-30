@@ -261,6 +261,53 @@ run_case "SP=/tmp/a && rm -rf '\$SP'"                 ask
 run_case 'rm -rf $TMPDIR/x'                           ask
 
 echo ""
+echo "=== 4c. A subagent's own worktree and scratchpad globs stay silent ==="
+# run_agent <command> <agent_id or empty> <cwd> <deny|ask|silent>
+run_agent() {
+  extra="\"cwd\":\"$3\""
+  if [ -n "$2" ]; then
+    extra="$extra,\"agent_id\":\"$2\""
+  fi
+  base="$(payload_for "$1")"
+  feed "{$extra,${base#?}"
+  assert_decision "$(label_of "$1") [agent=${2:-none} cwd=$3]" "$4"
+}
+A=a01c8db411b5868fa
+P=/Users/me/proj
+W="$P/.claude/worktrees/agent-$A"
+S=/private/tmp/claude-501/s/1/scratchpad
+
+run_agent 'rm -rf .verify-scratch /tmp/a/f1.sh' "$A" "$W" silent
+run_agent "rm -rf '$W'/zz"                      "$A" "$W" silent
+run_agent "rm -rf $W/Kit/.build"                "$A" "$W" silent
+run_agent 'rm -rf ./out/'                       "$A" "$W" silent
+run_agent 'rm -rf x'                            "$A" "$W/sub" silent
+
+for c in 'rm -rf .' 'rm -rf ./' 'rm -rf ././' "rm -rf $W" "rm -rf $W/" 'rm -rf ../x' \
+  "rm -rf $W/../agent-b/x" 'rm -rf *' 'rm -rf $X/y' "rm -rf {a,$P/p}" "rm -rf \\$P/p" \
+  "rm -rf $P/src" "cd $P; rm -rf src" 'builtin cd /x && rm -rf src' \
+  "rm -rf .verify-scratch $P/src" 'git checkout -- .' 'git reset --hard'; do
+  run_agent "$c" "$A" "$W" ask
+done
+run_agent 'rm -rf ~/'   "$A" "$W" deny
+run_agent 'rm -rf .x /' "$A" "$W" deny
+
+# The folder alone proves nothing: the payload has to name the agent that owns it.
+run_agent 'rm -rf .verify-scratch' ""          "$W" ask
+run_agent 'rm -rf .verify-scratch' a99999999   "$W" ask
+run_agent 'rm -rf .verify-scratch' "$A"        "$P" ask
+
+run_case "rm -rf '$S'/*.png $S/t"        silent
+run_case "rm -rf $S/dnd/*.log"           silent
+run_case "rm -rf $S/.cache/*.log"        silent
+run_case "rm -rf $S/*"                   silent
+run_case 'rm -rf /private/tmp/claude-501/s/*/scratchpad/x' ask
+run_case "rm -rf $S/../*"                ask
+run_case "rm -rf $S/.*/x"                ask
+run_case 'rm -rf /private/tmp/other/*'   ask
+run_case "rm -rf $S/*.png src"           ask
+
+echo ""
 echo "=== 5. git ask tier: history and working-tree loss ==="
 run_case 'git push --force origin main'   ask
 run_case 'git push -f'                    ask
