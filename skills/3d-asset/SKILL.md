@@ -285,7 +285,8 @@ stages the request needs. Say one line per stage.
 
 Each stage is one script, `stages/<number>_<stage>.py`. It opens `asset.blend`,
 deletes only what it owns, rebuilds it, and saves, so that running it again gives
-the same file. Copy `asset.blend` to `stages/before_<stage>.blend` first.
+the same file. Copy `asset.blend` to `stages/before_<stage>_<n>.blend` first,
+with the first `<n>` from 1 that is not there yet.
 
 **Detail** means: medium shapes that change the outline, rounded edges with a
 real width, wear where hands or ground touch, and calm areas left calm.
@@ -367,7 +368,8 @@ ns["write_state"](r"<work>/before.json")
 result = {"written": True}
 ```
 
-3. Save a copy: `bpy.ops.wm.save_as_mainfile(filepath=r"<work>/before.blend", copy=True)`.
+3. Save a copy: `bpy.ops.wm.save_as_mainfile(filepath=r"<work>/before_<n>.blend", copy=True)`,
+   with the first `<n>` from 1 that is not there yet.
 4. Save the change as a script in `stages/` and run it with
    `exec(open(path, encoding="utf-8").read(), {})`. After an error or timeout, look
    at the scene before running anything again.
@@ -375,7 +377,7 @@ result = {"written": True}
 6. Run `write_state` to `after.json`, then `compare`.
 
 When an object outside the request differs, show the difference and offer
-`before.blend`. To judge the look, save a copy as `<work>/asset.blend` and run
+that copy. To judge the look, save a copy as `<work>/asset.blend` and run
 Step 9 on it. The user's file is saved by the user.
 
 ## Step 12 -- Files from Someone Else
