@@ -104,7 +104,7 @@ The reply says online access is off (this stops the add-on):
 
 ## Step 2 -- Choose the Route
 
-Take the first that fits.
+Take the first that fits. A question needs no Blender: answer it without Step 1.
 
 1. **A question** ("which format", "why", "how do I"): answer it, change nothing,
    write no list, and end with one line offering the matching work.
@@ -200,18 +200,29 @@ mentions, add an item for each one that asks for something.
 
 ## Step 5 -- Questions
 
-Make one `AskUserQuestion` call with at most three questions. Each option says in
-one line what it leads to. Put the recommended answer first and include "You
-choose". Take them in this order:
+Ask little. Decide each open point yourself; Step 6 shows the choices that show,
+and the user can change any of them. A question is earned only when two likely
+answers lead to a different object and a wrong guess costs a rebuild.
+
+How many, by request:
+
+- **It names the thing** ("a treasure chest", "a toy courtyard"): none, or one.
+  Its look, style, contents, and use are yours to decide.
+- **It names no thing** ("something cool"): two or three.
+- **It changes something that exists:** none, or one. The file answers the rest.
+  When the target and the rule are given (rename with a prefix, set percentages),
+  ask none.
+
+When you ask, make one `AskUserQuestion` call. Each option says in one line what
+it leads to. Put the recommended answer first and include "You choose". Take them
+in this order:
 
 1. What it is for.
 2. How it should look.
 3. The one open point whose wrong guess costs a rebuild.
 
-When the request names the thing, ask only if two likely answers lead to a
-different object; otherwise decide and say so. Triangles, texture size, UVs, file
-format, and axis are yours to decide, and so is how much the person knows: ask
-about neither.
+Triangles, texture size, UVs, file format, and axis are yours to decide, and so
+is how much the person knows: ask about neither.
 
 Put the answers into `answers` and the items, then run `brief` again. A value the
 user left to "You choose" stays `assumed`.
