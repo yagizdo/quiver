@@ -5,6 +5,7 @@ way the command does: one new background Blender per step.
 """
 
 import copy
+import importlib.util
 import json
 import subprocess
 import sys
@@ -14,7 +15,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import bmesh
 import bpy
+from mathutils import Vector
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skills" / "3d-asset" / "check_asset.py"
 BLENDER_FLAGS = ["--background", "--factory-startup", "--disable-autoexec",
@@ -164,6 +167,298 @@ def refused(check: str) -> list[Step]:
     return [Step(["brief"], exit=3, expect={check: "problem"})]
 
 
+# --- check ---------------------------------------------------------------------------
+
+def mesh_object(name: str, verts, faces, location=(0, 0, 0), collection=None, edges=()):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([tuple(v) for v in verts], list(edges), faces)
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = location
+    (collection or bpy.context.scene.collection).objects.link(obj)
+    return obj
+
+
+BOX_FACES = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+
+
+def corners(size):
+    x, y, z = (s / 2 for s in size)
+    return [(-x, -y, -z), (x, -y, -z), (x, y, -z), (-x, y, -z),
+            (-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)]
+
+
+def box(name: str, size, at, faces=BOX_FACES, collection=None):
+    """A box with its true size in the mesh, so that the object scale stays 1."""
+    return mesh_object(name, corners(size), faces, at, collection)
+
+
+def sphere(name: str, radius: float, at):
+    mesh = bpy.data.meshes.new(name)
+    made = bmesh.new()
+    bmesh.ops.create_icosphere(made, subdivisions=3, radius=radius)
+    made.to_mesh(mesh)
+    made.free()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = at
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def camera(at=(2.5, -3.5, 2.2), target=(0, 0, 0.4)):
+    data = bpy.data.cameras.new("Camera")
+    obj = bpy.data.objects.new("Camera", data)
+    obj.location = at
+    obj.rotation_euler = (Vector(target) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.scene.collection.objects.link(obj)
+    bpy.context.scene.camera = obj
+
+
+def material(obj, space: str = "", socket: str = "Base Color", path: str = ""):
+    made = bpy.data.materials.new("Paint")
+    if space:
+        image = bpy.data.images.new("Wood", 4, 4)
+        if path:
+            image.source = "FILE"
+            image.filepath = path
+        else:
+            image.pack()
+        image.colorspace_settings.name = space
+        nodes = made.node_tree.nodes
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.image = image
+        shader = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+        made.node_tree.links.new(texture.outputs["Color"], shader.inputs[socket])
+    obj.data.materials.append(made)
+    return made
+
+
+def part(name: str, count: int = 1, on: str | None = None, closed: bool = True, visible: bool = True) -> dict:
+    return {"name": name, "count": count, "on": on, "closed": closed, "visible": visible, "closeup": False}
+
+
+def asset(*parts: dict, size=(None, None, None), use: str = "game", triangles: int | None = 5000) -> dict:
+    return {
+        "name": "thing", "request": "a thing", "answers": [], "route": "make", "use": use,
+        "size_m": list(size), "size_tolerance": 0.05, "triangles_max": triangles, "export": "thing.glb",
+        "parts": list(parts),
+        "items": [{"id": "R1", "kind": "said", "source": "thing", "need": "A thing",
+                   "check": "exists", "pass": "It exists"}],
+    }
+
+
+LEGS = [(x, y) for x in (-0.55, 0.55) for y in (-0.35, 0.35)]
+
+
+def table(legs: int = 4, lift: float = 0) -> None:
+    """1.2 x 0.8 x 0.75 m. The first leg can stop short of the ground by 'lift' metres."""
+    camera()
+    box("Top", (1.2, 0.8, 0.05), (0, 0, 0.725))
+    for i, (x, y) in enumerate(LEGS[:legs]):
+        short = lift if i == 0 else 0
+        box("Leg", (0.08, 0.08, 0.7 - short), (x, y, 0.35 + short / 2))
+
+
+TABLE = asset(part("Top", on="Leg"), part("Leg", 4, on="ground"), size=(1.2, 0.8, 0.75))
+
+
+def table_with_preview() -> None:
+    table()
+    preview = bpy.data.collections.new("Preview")
+    bpy.context.scene.collection.children.link(preview)
+    box("Ground", (20, 20, 0.1), (0, 0, -0.05), collection=preview)
+    box("Figure", (0.4, 0.3, 1.75), (1.5, 0.5, 1.9), collection=preview)
+
+
+def report_of(work: Path) -> dict:
+    return json.loads((work / "report.json").read_text(encoding="utf-8"))
+
+
+def table_report(work: Path) -> None:
+    report = report_of(work)
+    passed = {line["check"] for line in report["results"] if line["state"] == "pass"}
+    wanted = {"exists", "count", "size", "contact", "frame", "hidden", "buried", "faces", "scale",
+              "loose", "images", "triangles"}
+    assert passed == wanted, f"not passed: {wanted - passed}"
+    facts = report["facts"]
+    leg = facts["objects"]["Leg"]
+    got = tuple(leg[key] for key in ("triangles", "tri_faces", "quads", "ngons", "uv_maps"))
+    assert got == (12, 0, 6, 0, 0), leg
+    assert [round(v, 2) for v in leg["size_m"]] == [0.08, 0.08, 0.7], leg
+    assert facts["totals"]["objects"] == 5 and facts["totals"]["triangles"] == 60, facts["totals"]
+    assert facts["blender"] == bpy.app.version_string and facts["unit_scale"] == 1.0, facts
+
+
+def two_balls() -> None:
+    camera()
+    sphere("Shell", 0.5, (0, 0, 0.5))
+    sphere("Core", 0.1, (0, 0, 0.5))
+
+
+def joined_balls() -> None:
+    camera()
+    meshes = bmesh.new()
+    for radius in (0.5, 0.1):
+        bmesh.ops.create_icosphere(meshes, subdivisions=3, radius=radius)
+    mesh = bpy.data.meshes.new("Balls")
+    meshes.to_mesh(mesh)
+    meshes.free()
+    obj = bpy.data.objects.new("Balls", mesh)
+    obj.location = (0, 0, 0.5)
+    bpy.context.scene.collection.objects.link(obj)
+    half = len(mesh.vertices) // 2
+    obj.vertex_groups.new(name="Shell").add(list(range(half)), 1, "REPLACE")
+    obj.vertex_groups.new(name="Core").add(list(range(half, 2 * half)), 1, "REPLACE")
+
+
+BALLS = asset(part("Shell"), part("Core"))
+
+
+def cube(faces=BOX_FACES, size=(1, 1, 1), at=(0, 0, 0.5)) -> Callable[[], None]:
+    def build() -> None:
+        camera()
+        box("Cube", size, at, faces)
+    return build
+
+
+CUBE = asset(part("Cube", on="ground"))
+
+
+def mirrored() -> None:
+    cube()()
+    bpy.data.objects["Cube"].scale = (1, 1, -1)
+
+
+def behind() -> None:
+    camera(at=(0, -5, 0.5), target=(0, 0, 0.5))
+    box("Wall", (1, 0.2, 1), (0, 0, 0.5))
+    box("Cube", (0.2, 0.2, 0.2), (0, 1, 0.3))
+
+
+def missing_picture() -> None:
+    cube()()
+    material(bpy.data.objects["Cube"], "sRGB", path="//no-such-picture.png")
+
+
+def bait() -> None:
+    camera()
+    lower = box("Lower", (0.5, 0.5, 0.3), (0, 0, 0.15))
+    upper = box("Upper", (0.3, 0.3, 0.3), (0, 0, 0.45))
+    shared = material(lower, "sRGB")
+    upper.data.materials.append(shared)
+    mesh_object("Leaf", [(0, 0, 0), (0.3, 0, 0), (0.3, 0, 0.2), (0, 0, 0.2)], [(0, 1, 2, 3)], (0.4, -0.3, 0))
+
+
+BAIT = asset(part("Lower", on="ground"), part("Upper", on="Lower"), part("Leaf", on="ground", closed=False))
+
+
+def bevelled_bait() -> None:
+    bait()
+    bevel = bpy.data.objects["Upper"].modifiers.new("Bevel", "BEVEL")
+    bevel.width, bevel.segments = 0.01, 2
+
+
+def bevel_in_facts(work: Path) -> None:
+    got = report_of(work)["facts"]["objects"]["Upper"]["modifiers"]
+    assert got == [{"name": "Bevel", "type": "BEVEL", "width": 0.01, "segments": 2}], got
+
+
+def behind_flat() -> None:
+    """As "behind", seen through a camera without perspective."""
+    behind()
+    bpy.context.scene.camera.data.type = "ORTHO"
+    bpy.context.scene.camera.data.ortho_scale = 2
+
+
+def faults_that_warn() -> None:
+    camera()
+    box("Base", (1, 1, 0.4), (0, 0, 0.2))
+    # Sunk: 0.3 of its 0.4 m are inside Base.
+    box("Knob", (0.2, 0.2, 0.4), (-0.3, -0.3, 0.3))
+    # Uneven scale, and no top face.
+    open_top = [f for f in BOX_FACES if f != (4, 5, 6, 7)]
+    box("Cup", (0.2, 0.2, 0.2), (0.25, -0.2, 0.55), open_top).scale = (1, 1, 1.5)
+    mesh_object("Dirt", [(0, 0, 0), (0, 0, 0.1), (0.1, 0, 0)], [], (0, 0.3, 0.4), edges=[(0, 1)])
+    material(bpy.data.objects["Base"], "Non-Color")
+    material(bpy.data.objects["Knob"], "sRGB", "Roughness")
+
+
+WARNED = asset(part("Base", on="ground"), part("Knob", on="Base"), part("Cup", on="Base"), triangles=10)
+
+
+def lines_of(check: str, state: str, parts: list[str]) -> Callable[[Path], None]:
+    def after(work: Path) -> None:
+        got = sorted(line["part"] for line in report_of(work)["results"]
+                     if line["check"] == check and line["state"] == state)
+        assert got == parts, f"{check} {state} names {got}, expected {parts}"
+    return after
+
+
+def instanced_legs() -> None:
+    """Four legs made by instancing one object on four points, so only one real object."""
+    camera()
+    box("Top", (1.2, 0.8, 0.05), (0, 0, 0.725))
+    points = mesh_object("Points", [(x, y, 0.35) for x, y in LEGS], [])
+    box("Leg", (0.08, 0.08, 0.7), (0, 0, 0)).parent = points
+    points.instance_type = "VERTS"
+
+
+def check_that_raises() -> None:
+    spec = importlib.util.spec_from_file_location("check_asset", SCRIPT)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    box("Cube", (1, 1, 1), (0, 0, 0.5))
+
+    def broken(*_):
+        raise RuntimeError("no such thing")
+
+    script.MEASUREMENTS["size"] = broken
+    states = {line["check"]: (line["state"], line["say"])
+              for line in script.measure(bpy.context.scene, CUBE)[0]}
+    assert states["size"][0] == "not run" and "no such thing" in states["size"][1], states["size"]
+    assert states["exists"][0] == "pass", states["exists"]
+
+
+def checked(build: Callable[[], None], brief: dict, expect: dict[str, str],
+            after: Callable[[Path], None] | None = None) -> tuple:
+    return build, brief, [Step(["check"], expect=expect, after=after)]
+
+
+CHECK_CASES = [
+    ("check-clean-table", *checked(table_with_preview, TABLE, {}, table_report)),
+    ("check-buried-object", *checked(two_balls, BALLS, {"buried": "problem", "hidden": "problem"},
+                                     lines_of("buried", "problem", ["Core"]))),
+    ("check-buried-group", *checked(joined_balls, BALLS, {"buried": "problem", "hidden": "problem"},
+                                    lines_of("buried", "problem", ["Core"]))),
+    ("check-clean-cube", *checked(cube(), CUBE, {})),
+    ("check-cut-by-frame", *checked(cube(at=(1.7, 0, 0.5)), CUBE, {"frame": "problem"})),
+    ("check-behind", *checked(behind, asset(part("Wall", on="ground"), part("Cube")),
+                              {"hidden": "problem"}, lines_of("hidden", "problem", ["Cube"]))),
+    ("check-leg-floating", *checked(lambda: table(lift=0.05), TABLE, {"contact": "problem"},
+                                    lines_of("contact", "problem", ["Leg"]))),
+    ("check-face-flipped", *checked(cube([BOX_FACES[0][::-1], *BOX_FACES[1:]]), CUBE, {"faces": "problem"})),
+    ("check-inside-out", *checked(cube([f[::-1] for f in BOX_FACES]), CUBE, {"faces": "problem"})),
+    ("check-mirrored", *checked(mirrored, CUBE, {"scale": "problem"})),
+    ("check-mirrored-picture", *checked(mirrored, asset(part("Cube", on="ground"), use="picture"), {})),
+    ("check-half-size", *checked(cube(size=(0.5, 0.5, 0.5), at=(0, 0, 0.25)),
+                                 asset(part("Cube", on="ground"), size=(1, 1, 1)), {"size": "problem"})),
+    ("check-missing-picture", *checked(missing_picture, CUBE, {"images": "problem"})),
+    ("check-three-legs", *checked(lambda: table(legs=3), TABLE, {"count": "problem"})),
+    ("check-missing-part", *checked(cube(), asset(part("Cube", on="ground"), part("Lid", on="Cube")),
+                                    {"exists": "problem"}, lines_of("exists", "problem", ["Lid"]))),
+    ("check-instanced-legs", *checked(instanced_legs, TABLE, {})),
+    ("check-bait", *checked(bevelled_bait, BAIT, {}, bevel_in_facts)),
+    ("check-behind-ortho", *checked(behind_flat, asset(part("Wall", on="ground"), part("Cube")),
+                                    {"hidden": "problem"}, lines_of("hidden", "problem", ["Cube"]))),
+    ("check-empty-scene", *checked(None, CUBE, {"exists": "problem", "camera": "warning"})),
+    ("check-warnings", *checked(faults_that_warn, WARNED,
+                                {"contact": "warning", "faces": "warning", "scale": "warning",
+                                 "loose": "warning", "images": "warning", "triangles": "warning"})),
+    ("check-no-camera", *checked(lambda: box("Cube", (1, 1, 1), (0, 0, 0.5)), CUBE, {"camera": "warning"})),
+    ("check-brief-broken", cube(), {"name": "thing"}, [Step(["check"], exit=3, expect={"fields": "problem"})]),
+    ("check-that-raises", check_that_raises, None, []),
+]
+
+
 CASES = [
     ("brief-sound", None, CHEST, [Step(["brief"], expect={})]),
     ("brief-words-not-said", None,
@@ -186,6 +481,7 @@ CASES = [
      chest(lambda b: b.update(request="I need a treasure chest with brass corners, it should open")),
      [Step(["brief"], expect={"coverage": "warning"}, after=listed("brass, corners"))]),
     ("brief-missing", None, None, refused("fields")),
+    *CHECK_CASES,
 ]
 
 
