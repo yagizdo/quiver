@@ -196,7 +196,7 @@ Then choose the path; the first line that matches wins:
 - **`--no-commit` was passed:** Sequential, whatever the task count. The Reason line says this run makes no commits, and the parallel path needs them to move work between worktrees. Proceed to Phase 3 as in the "1-2 left" line below.
 - **No commit yet** (the `git log` gather block printed `NO_COMMITS`, which it also prints outside a git repository, and Phase 2 made no empty first commit): Sequential, whatever the task count. The Reason line says the repository has no commit yet, or that there is no git repository when Phase 0 detected `NO_GIT`. The working branch does not resolve until a first commit exists, and outside a repository there is no branch at all, so every worktree subagent's first step -- switching to that branch -- would come back BLOCKED. That leaves a run outside git and one where the user chose to create no main branch; every other run got its first commit in Phase 2 and takes the rules below.
 - **A ledger that names this plan file already exists,** in the workspace below or in a suffixed one (`-2`, `-3`): Parallel orchestration, whatever the count, because a sequential run would ignore finished work and branches that are not merged.
-- **1-2 left after joining:** Sequential. Proceed to Phase 3 with the verification command resolved above; each task still gets its own test cycle and commit. The ledger below is orchestration-path-only; the sequential path keeps TodoWrite unchanged and writes nothing to disk.
+- **1-2 left after joining:** Sequential. Proceed to Phase 3 with the verification command resolved above; each task still gets its own test cycle and commit. The ledger below is orchestration-path-only; the sequential path writes nothing to disk.
 - **3 or more left:** Parallel orchestration. Resolve the workspace and check for a ledger (below), then follow `skills/work/orchestrator.md`. Skip Phase 3 entirely -- orchestration replaces it.
 
 #### Resolve the workspace
@@ -238,7 +238,7 @@ When a suffixed workspace is used:
 
 ### Phase 3: Build
 
-Break the plan into TodoWrite tasks (specific, dependency-ordered, with testing tasks included). For each task: mark `in_progress`, read referenced files, match existing patterns, then follow the cycle in `skills/tdd/SKILL.md`: write the test the task's test step names, run the resolved test command, and print its `red:` line (this run's exit code, the new test's name, its first error line); implement; run the resolved command again and print its pass line. Fix failures before moving on, within three runs after the implementation exists -- the red run is not one of them. A task still failing after the third run is a blocker under the rule below; in auto mode it is accepted instead: print `Task {N}: still failing after 3 attempts -- accepted`, list it in the 5d summary, and continue to the next task. The budget is never extended on its own. When the command resolved to `none`, print `skipped: test command none (<reason>)` once for the run and skip the red step on every task; when a task produces no testable behavior, print `skipped: no testable behavior (<what the change is>)` for that task. Then mark `completed` and update plan checkboxes if present.
+Do the plan's tasks one at a time, in dependency order. For each task: read referenced files, match existing patterns, then follow the cycle in `skills/tdd/SKILL.md`: write the test the task's test step names, run the resolved test command, and print its `red:` line (this run's exit code, the new test's name, its first error line); implement; run the resolved command again and print its pass line. Fix failures before moving on, within three runs after the implementation exists -- the red run is not one of them. A task still failing after the third run is a blocker under the rule below; in auto mode it is accepted instead: print `Task {N}: still failing after 3 attempts -- accepted`, list it in the 5d summary, and continue to the next task. The budget is never extended on its own. When the command resolved to `none`, print `skipped: test command none (<reason>)` once for the run and skip the red step on every task; when a task produces no testable behavior, print `skipped: no testable behavior (<what the change is>)` for that task. A task is finished when its pass line, or the `skipped:` line that stands for it, is printed and its change is committed; with `--no-commit`, or outside a git repository, the line is enough. Then update plan checkboxes if present.
 
 Every task on this path is subject to the plan's `## Global Constraints` when the plan carries one: a task that cannot be completed without violating a constraint is a blocker, handled by the Blockers rule below.
 
@@ -246,7 +246,7 @@ Every task on this path is subject to the plan's `## Global Constraints` when th
 
 **After the last task's pass line,** before its commit, record the tree id as `### Reusing a pass` in `skills/verification/SKILL.md` describes. Phase 4a needs it to quote that pass.
 
-**Blockers:** Stop immediately. Note in TodoWrite. Ask the user. Do not proceed until resolved.
+**Blockers:** Stop immediately. Ask the user. Do not proceed until resolved.
 
 ### Phase 4: Quality Check
 
@@ -256,13 +256,13 @@ Before shipping, verify the work meets standards.
 
 1. **Tests pass.** Run the test command resolved in Phase 2.5 and quote the evidence line from this run -- exit code and the runner's summary line, per the `## Evidence Rule` section of `skills/verification/SKILL.md`. A claim without that line is not a pass. When a full pass from earlier in this run still stands under `### Reusing a pass` of that file, quote it instead of running the command again, in the line format that section ends with, `(quoted from the run <when>; ...)` included: the Post-Merge Validation pass after orchestration, or the last task's pass on the sequential path. After a new run that passes, record its tree id; 4e compares against it, and so does `/quiver:ship`. When the command resolved to `none`, this item is a WARNING, not a block: print `Tests: skipped -- <reason>` here and again in the 5d summary.
 2. **Linting and recorded checks pass.** Run the project's lint command if one exists, and each check the project instructions say to run before work is done, with one evidence line each in the format of `skills/verification/SKILL.md`. A check that costs money or needs a device or a running service is skipped with its reason.
-3. **All TodoWrite tasks marked completed.** No tasks left in progress.
+3. **Every plan task is finished,** by the rule in Phase 3. After orchestration the ledger shows it instead: a `complete` line for each task and, unless that line says `commits none`, its `merged` line. Go through the plan's task list, not your memory of the run.
 4. **Code follows existing patterns.** No new conventions introduced unless the plan explicitly called for them.
 5. **No uncommitted changes** that belong to this work. With `--no-commit`, list the files this run changed, new files included, instead; this item then never blocks. A folder that Worktree Cleanup in `skills/work/orchestrator.md` kept does not block here; 5d lists it.
 6. **Plan checkboxes updated** (if applicable).
 7. **Post-merge test suite passes** (when orchestration was used): the evidence line from item 1 covers the merged result, so do not run the command a second time for this item; all worktree branches merged with no unresolved conflicts.
 
-**These are BLOCKING -- fix all before proceeding to Phase 5.** In auto mode, a task or a post-merge failure already accepted after three failed attempts does not block: leave its failing check and its unfinished entry as they are, and list both in the 5d summary.
+**These are BLOCKING -- fix all before proceeding to Phase 5.** In auto mode, a task or a post-merge failure already accepted after three failed attempts does not block, and neither does a task that stayed paused because it depends on one: leave the failing check as it is, count these tasks as unfinished, and list them all in the 5d summary.
 
 #### 4b -- System-wide impact check
 
@@ -287,7 +287,7 @@ If Phase 1 identified this as a review-fix plan and the review report was succes
 
 2. **Map findings to plan steps.** Match each finding to a plan task by file path or title/description. Findings with no matching plan step are marked "Not in scope." When the review report carries any `Verification:` line, a finding without `Verification: confirmed` matches a plan task only by its ID or title, never by file path alone: the review could not show it holds against the code, so a change to its file does not address it. A plan that names such a finding keeps it in scope, and an unfixed Critical among them still blocks in item 5.
 
-3. **Check addressed status.** For each in-scope finding, verify the referenced file was modified (`git diff`) and the corresponding TodoWrite task is `completed`. Both conditions met = **Addressed**; otherwise = **Not addressed**.
+3. **Check addressed status.** For each in-scope finding, verify the referenced file was modified (`git diff`) and the corresponding plan task is finished (4a item 3). Both conditions met = **Addressed**; otherwise = **Not addressed**.
 
 4. **Cross-reference check.** Flag when a file modified to fix finding A is also referenced by finding B (potential regression area). Present these as notes, not blockers.
 
@@ -392,7 +392,7 @@ This summary ends `/work`. It does not end the turn when another skill loaded `/
 - **Don't** use `git add .` -- stage specific files to avoid accidental inclusions.
 - **Don't** commit with "WIP" messages -- wait until a logical unit is complete.
 - **Don't** force through blockers -- stop, note the issue, ask the user.
-- **Don't** leave TodoWrite tasks unfinished -- track progress or lose track of what is done.
+- **Don't** end with a plan task unfinished and unnamed -- finish it, or list it in the 5d summary.
 - **Don't** move on at 80% -- finish the feature before starting something new.
 - **Don't** commit directly to `<default branch>`, `main`, `master`, `develop`, or `trunk` without explicit user permission.
 - **Don't** commit, push, or create a PR without asking the user first via `AskUserQuestion` -- every git action in Phase 5 requires explicit confirmation, except the commit under auto mode or the recorded permission in `skills/commit/SKILL.md`.

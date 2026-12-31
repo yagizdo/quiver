@@ -75,7 +75,7 @@ A class list dispatches when the manifest contains at least one file of any list
 
 The `Modes` cell is part of the contract, not a note. An agent whose cell omits `fast` is not dispatched in fast mode even when its class gate is satisfied, and mode exclusions produce no user-visible skip note.
 
-An agent in scope with no row here is dispatched unconditionally at runtime -- the fan-out fails open rather than dropping a reviewer -- and fails the verifier. Add the row in the same change that adds the agent.
+An agent in scope with no row here is dispatched unconditionally at runtime -- the fan-out fails open rather than dropping a reviewer -- and fails the verifier. Add the row in the same change that adds the agent, and restate it in Step 2b. An agent that Step 2 dispatches from outside `agents/review/` also needs its path in the Tier 2 list in Step 2a, because only `agents/review/` is scanned; one with a `NEVER` gate does not.
 
 ---
 

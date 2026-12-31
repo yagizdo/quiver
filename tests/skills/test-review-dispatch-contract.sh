@@ -127,17 +127,15 @@ canonical_norm() {
 }
 
 # --- Extraction B: the Step 2b gate prose ---
-# The region is anchored on its two literal boundary headings. Exiting on any ^###
+# The region is anchored on its literal opening heading and on the sentence that
+# follows the agent list. Exiting on any ^###
 # instead would close the region at "### Review depth dispatch", three lines in and
 # before a single agent bullet, and both directions of section 3 would then compare
 # empty sets and pass.
 #
 # Rows are matched on the bullet form the gate prose actually uses -- "- **" followed
 # immediately by a backticked agent name. A bare backtick scan would also collect
-# SCRIPT, CODE, CONFIG-APP and quiver:{name}. The "- **Future agents**:" bullet has no
-# backtick after "- **" and is
-# excluded by the same anchor, as are the args-payload bullets, which open with a
-# backticked field name rather than with "**".
+# SCRIPT, CODE, CONFIG-APP and quiver:{name}.
 #
 # The class list is read only from the gate clause: the span running from the word
 # "contains" to the first "." after it. Two bullets name classes outside that span and
@@ -169,7 +167,7 @@ canonical_norm() {
 skill_norm() {
   awk "$AWK_NORM"'
     index($0, "### 2b -- Conditional Dispatch") == 1 { s = 1; next }
-    index($0, "### Adding future agents") == 1 { s = 0 }
+    index($0, "Spawn qualifying agents simultaneously") == 1 { s = 0 }
     s && index($0, "**If `review_mode = fast`:**") == 1 { blk = "fast"; next }
     s && index($0, "### Deep mode dispatch rules") == 1 { blk = "deep"; next }
     s && /^- \*\*`/ {
@@ -237,7 +235,7 @@ done < <(awk -F'\t' '
   }
   END {
     if (cn == 0) { print "no rows extracted from ## Dispatch Gates -- the table or its heading moved"; }
-    if (pn == 0) { print "no agent bullets extracted from the Step 2b region -- check the two boundary headings and the bullet form"; }
+    if (pn == 0) { print "no agent bullets extracted from the Step 2b region -- check the opening heading, the closing sentence and the bullet form"; }
     for (i = 1; i <= cn; i++) {
       a = corder[i]
       if (!(a in pg)) {
