@@ -1,6 +1,6 @@
 {
   "name": "quiver",
-  "version": "2.6.0",
+  "version": "3.0.0",
   "description": "Session continuity, agent orchestration, and development workflows",
   "keywords": ["session", "handover", "review", "agents", "orchestration", "workflow"],
   "author": { "name": "Yilmaz Yagiz Dokumaci" },
